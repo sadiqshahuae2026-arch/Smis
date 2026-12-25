@@ -78,13 +78,24 @@ firebase.initializeApp({
 const auth = firebase.auth(), store = firebase.firestore();
 
 // ---------- Roles (must match the Firebase rules) ----------
-const KEYS = ['students','enquiries','attendance','staff','staffatt','fees','expenses','marks','timetable','homework','library','transport','events','notices','settings'];
+const KEYS = ['students','enquiries','attendance','staff','staffatt','leaves','payroll','fees','expenses','suppliers','inventory','marks','datesheet','timetable','homework','library','transport','hostel','discipline','alumni','events','notices','settings','audit'];
+const COMMON = ['events','notices','settings'];
 const READ = {
   admin: KEYS, principal: KEYS,
-  accountant: ['students','fees','expenses','events','notices','settings'],
-  teacher: ['students','attendance','marks','timetable','homework','events','notices','settings']
+  accountant: ['students','staff','fees','expenses','payroll','suppliers','inventory',...COMMON],
+  teacher: ['students','attendance','marks','datesheet','timetable','homework',...COMMON],
+  hr: ['staff','staffatt','leaves','payroll',...COMMON],
+  librarian: ['students','library',...COMMON],
+  transport: ['students','transport',...COMMON],
+  reception: ['students','enquiries',...COMMON]
 };
-const WRITE = {admin: KEYS, principal: [], accountant: ['fees','expenses'], teacher: ['attendance','marks','homework']};
+const WRITE = {
+  admin: KEYS.filter(k => k !== 'audit'), principal: [],
+  accountant: ['fees','expenses','payroll','suppliers','inventory'],
+  teacher: ['attendance','marks','homework'],
+  hr: ['staff','staffatt','leaves','payroll'],
+  librarian: ['library'], transport: ['transport'], reception: ['enquiries']
+};
 
 // ---------- State and helpers ----------
 const db = {};
@@ -96,8 +107,19 @@ const canRead = k => READ[role].includes(k);
 const canWrite = k => WRITE[role].includes(k);
 const newId = k => store.collection(k).doc().id;
 const fail = e => alert('Could not save: ' + e.message);
-function put(k, item){ const {id, ...data} = item; store.collection(k).doc(id).set(data).catch(fail); }
-const drop = (k, id) => store.collection(k).doc(id).delete().catch(fail);
+function log(action, k, item){
+  if (['attendance','staffatt'].includes(k)) return;
+  store.collection('audit').doc(newId('audit')).set({time:new Date().toISOString(), user:auth.currentUser?.email || '', action, section:k,
+    detail:String(item.name || item.roll || item.staff || item.detail || item.item || item.route || item.id)}).catch(() => {});
+}
+function put(k, item){ const {id, ...data} = item; store.collection(k).doc(id).set(data).then(() => log('saved', k, item)).catch(fail); }
+const drop = (k, id) => { const item = db[k].find(x => x.id === id) || {id}; store.collection(k).doc(id).delete().then(() => log('deleted', k, item)).catch(fail); };
+const whatsapp = (phone, text) => {
+  let n = String(phone || '').replace(/\D/g, '');
+  if (n.startsWith('00')) n = n.slice(2); else if (n.startsWith('0')) n = '92' + n.slice(1);
+  return n ? el('a', {href:'https://wa.me/' + n + '?text=' + encodeURIComponent(text), target:'_blank', rel:'noopener', className:'noprint', textContent:'WhatsApp'}) : '-';
+};
+const netPay = x => num(x.basic) + num(x.allowance) + num(x.overtime) - num(x.deduction) - num(x.advance);
 const num = v => Number(v) || 0;
 const sum = (list, f) => list.reduce((t, x) => t + num(x[f]), 0);
 const money = v => 'Rs ' + num(v).toLocaleString('en-PK');
@@ -138,7 +160,7 @@ function csv(name, heads, rows){
 const MODULES = {
   students: {title:'Students', fields:[['roll','Admission No*'],['name','Student Name*'],['father','Father Name*'],['cls','Class*'],['section','Section'],['rollNo','Roll No'],['house','House'],
     ['gender','Gender','select',['Male','Female']],['dob','Date of Birth','date'],['bform','B-Form No'],['phone','Guardian Phone','tel'],['address','Address'],['previous','Previous School'],
-    ['admitted','Admission Date','date'],['fee','Monthly Fee','number'],['discount','Monthly Discount','number'],['route','Transport Route'],['status','Status','select',['Active','Left','Transferred','Graduated']],['notes','Notes']]},
+    ['admitted','Admission Date','date'],['fee','Monthly Fee','number'],['discount','Monthly Discount','number'],['route','Transport Route'],['photo','Photo','photo'],['status','Status','select',['Active','Left','Transferred','Graduated']],['notes','Notes']]},
   enquiries: {title:'Admissions', fields:[['date','Enquiry Date*','date'],['name','Child Name*'],['father','Father Name*'],['phone','Phone*','tel'],['cls','Class Wanted*'],['test','Test / Interview Result'],['status','Status','select',['New','Follow-up','Test Passed','Admitted','Rejected']],['notes','Notes']]},
   staff: {title:'Staff', fields:[['name','Name*'],['post','Designation*'],['phone','Phone','tel'],['qualification','Qualification'],['joined','Joining Date','date'],['salary','Monthly Salary','number'],['subjects','Classes / Subjects'],['status','Status','select',['Active','Left']]]},
   fees: {title:'Fees', fields:[['roll','Student*','student'],['kind','Fee Type','select',['Tuition','Admission','Annual','Examination','Transport','Fine','Other']],['month','Month*','month'],['amount','Amount Paid*','number'],['date','Payment Date*','date'],['method','Method','select',['Cash','Bank','Online']]]},
@@ -149,12 +171,21 @@ const MODULES = {
   library: {title:'Library', fields:[['book','Book*'],['author','Author'],['roll','Issued To*','student'],['issued','Issue Date*','date'],['due','Due Date','date'],['returned','Returned On','date'],['fine','Fine','number']]},
   transport: {title:'Transport', fields:[['route','Route*'],['vehicle','Vehicle No*'],['driver','Driver*'],['phone','Driver Phone','tel'],['capacity','Seats','number'],['fee','Monthly Fee','number'],['stops','Stops']]},
   events: {title:'Events & Holidays', fields:[['date','Date*','date'],['name','Event*'],['type','Type','select',['Holiday','Exam','Meeting','Sports','Function','Other']],['detail','Details']]},
+  leaves: {title:'Leave', fields:[['staff','Staff*','staff'],['type','Type','select',['Casual','Sick','Annual','Unpaid']],['date','From*','date'],['to','To*','date'],['detail','Reason'],['status','Status','select',['Pending','Approved','Rejected']]]},
+  payroll: {title:'Payroll', fields:[['staff','Staff*','staff'],['month','Month*','month'],['basic','Basic Salary*','number'],['allowance','Allowances','number'],['overtime','Overtime','number'],['deduction','Deductions','number'],['advance','Advance / Loan','number'],['status','Status','select',['Unpaid','Approved','Paid']]]},
+  suppliers: {title:'Suppliers', fields:[['name','Supplier*'],['phone','Phone','tel'],['address','Address'],['detail','Supplies']]},
+  inventory: {title:'Inventory', fields:[['item','Item*'],['category','Category','select',['Stationery','Furniture','Electronics','Sports','Books','Other']],['qty','Quantity*','number'],['min','Minimum Stock','number'],['cost','Unit Cost','number'],['supplier','Supplier'],['assigned','Assigned To'],['condition','Condition','select',['Good','Needs Repair','Disposed']]]},
+  datesheet: {title:'Date Sheet', fields:[['exam','Exam*'],['cls','Class*'],['subject','Subject*'],['date','Date*','date'],['time','Time'],['room','Room']]},
+  discipline: {title:'Welfare & Discipline', fields:[['roll','Student*','student'],['date','Date*','date'],['type','Type','select',['Behaviour','Counselling','Parent Meeting','Award','Activity']],['detail','Details*'],['action','Action Taken']]},
+  hostel: {title:'Hostel', fields:[['roll','Student*','student'],['room','Room*'],['bed','Bed'],['warden','Warden'],['fee','Hostel Fee','number'],['outpass','Out-pass / Leave']]},
+  alumni: {title:'Alumni', fields:[['name','Name*'],['year','Passing Year*','number'],['phone','Phone','tel'],['occupation','Occupation'],['notes','Notes']]},
   notices: {title:'Notices', fields:[['date','Date*','date'],['name','Heading*'],['detail','Message*']]}
 };
 
 function register(key, prefill){
   const {title, fields} = MODULES[key];
-  const heads = fields.map(f => f[1].replace('*', ''));
+  const columns = fields.filter(f => f[2] !== 'photo');
+  const heads = columns.map(f => f[1].replace('*', ''));
   let editing = null;
   const inputs = {};
   const form = el('form', {className:'noprint'});
@@ -163,12 +194,14 @@ function register(key, prefill){
     const required = label.endsWith('*'), hint = label.replace('*', '');
     let input;
     if (type === 'student') input = studentSelect(db.students);
+    else if (type === 'staff') input = el('select', {}, ...options([...new Set(db.staff.map(x => x.name))], 'Select staff'));
+    else if (type === 'photo') input = el('input', {type:'hidden'});
     else if (type === 'select') input = el('select', {}, ...options(choices));
     else input = el('input', {type, placeholder:hint, ...(type === 'number' ? {min:0, step:'any'} : {})});
     input.required = required;
     input.title = hint;
     inputs[f] = input;
-    form.append(['date','month','select'].includes(type) ? el('label', {}, hint + ' ', input) : input);
+    form.append(type === 'photo' ? photoPicker(input) : ['date','month','select'].includes(type) ? el('label', {}, hint + ' ', input) : input);
   });
   blank();
   const clear = () => { editing = null; blank(); };
@@ -183,6 +216,11 @@ function register(key, prefill){
       if (editing && editing.roll !== item.roll && used(editing.roll)) return alert('Admission No cannot change because this student has records.');
     }
     if (key === 'marks' && num(item.got) > num(item.total)) return alert('Obtained marks are more than total marks.');
+    if (key === 'timetable'){
+      const clash = db.timetable.find(t => t.id !== editing?.id && t.day === item.day && num(t.period) === num(item.period) &&
+        ['cls','teacher','room'].some(f => item[f] && String(t[f]).toLowerCase() === item[f].toLowerCase()));
+      if (clash) return alert('Clash: class, teacher or room is already booked (' + clash.cls + ', ' + clash.subject + ', ' + clash.teacher + ').');
+    }
     put(key, {...editing, ...item, id: editing ? editing.id : newId(key)});
     clear();
   };
@@ -192,7 +230,7 @@ function register(key, prefill){
   let shown = [];
   function draw(){
     const q = search.value.toLowerCase();
-    shown = db[key].map(item => ({item, cells: fields.map(([f,, type]) => type === 'student' ? studentName(item[f]) : (item[f] || ''))}))
+    shown = db[key].map(item => ({item, cells: columns.map(([f,, type]) => type === 'student' ? studentName(item[f]) : (item[f] || ''))}))
       .filter(r => r.cells.join(' ').toLowerCase().includes(q))
       .sort((a, b) => key === 'timetable' ? (a.item.cls + a.item.day).localeCompare(b.item.cls + b.item.day) || num(a.item.period) - num(b.item.period) : 0);
     const rows = shown.map(({item, cells}) => {
@@ -200,6 +238,8 @@ function register(key, prefill){
       if (key === 'students') actions.append(button('Profile', () => profile(item)));
       if (key === 'fees') actions.append(button('Receipt', () => receipt(item)));
       if (key === 'enquiries' && canWrite('students') && item.status !== 'Admitted') actions.append(button('Admit', () => admit(item)));
+      if (key === 'payroll') actions.append(el('b', {textContent:'Net ' + money(netPay(item)) + ' '}), button('Payslip', () => payslip(item)));
+      if (key === 'inventory' && num(item.qty) <= num(item.min)) actions.append(el('b', {textContent:'LOW STOCK ', style:'color:#b91c1c'}));
       if (canWrite(key)) actions.append(
         button('Edit', () => { editing = item; fields.forEach(([f,, type, choices]) => inputs[f].value = item[f] || (type === 'select' ? choices[0] : '')); scrollTo(0, 0); }),
         button('Delete', () => remove(key, item), 'red'));
@@ -210,11 +250,11 @@ function register(key, prefill){
   if (prefill) Object.entries(prefill).forEach(([f, v]) => { if (inputs[f]) inputs[f].value = v; });
   refresh = draw;
   draw();
-  return [h2(title), ...(canWrite(key) ? [card(form)] : []), ...(key === 'students' && canWrite(key) ? [promotion()] : []),
+  return [h2(title), ...(canWrite(key) ? [card(form)] : []), ...(key === 'students' && canWrite(key) ? [promotion(), importer()] : []),
     card(search, printButton(), button('Excel (CSV)', () => csv(key, heads, shown.map(r => r.cells)), 'noprint'), list)];
 }
 
-const used = roll => ['attendance','fees','marks','library'].some(k => db[k].some(x => x.roll === roll));
+const used = roll => ['attendance','fees','marks','library','discipline','hostel'].some(k => db[k].some(x => x.roll === roll));
 function remove(key, item){
   if (key === 'students' && used(item.roll)) return alert('This student has records. Edit the student and set Status to Left instead.');
   if (confirm('Delete this record?')) drop(key, item.id);
@@ -235,19 +275,73 @@ function promotion(){
   }));
 }
 
+// ---------- Photo, import, payslip ----------
+function photoPicker(hidden){
+  const file = el('input', {type:'file', accept:'image/*'});
+  file.onchange = () => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = 240 / Math.max(img.width, img.height), c = el('canvas', {width:img.width * scale, height:img.height * scale});
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      hidden.value = c.toDataURL('image/jpeg', 0.7);
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(file.files[0]);
+  };
+  return el('label', {}, 'Photo (needs parent consent)', file, hidden);
+}
+const photo = s => s.photo?.startsWith('data:image/') ? [el('img', {src:s.photo, alt:'Student photo', style:'width:110px;border-radius:8px'})] : [];
+function parseCsv(text){
+  const rows = [[]];
+  let cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (quoted){ if (c !== '"') cell += c; else if (text[i + 1] === '"'){ cell += '"'; i++; } else quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === ',' || c === ';'){ rows.at(-1).push(cell.trim()); cell = ''; }
+    else if (c === '\n'){ rows.at(-1).push(cell.trim()); cell = ''; rows.push([]); }
+    else cell += c;
+  }
+  rows.at(-1).push(cell.trim());
+  return rows.filter(r => r.some(Boolean));
+}
+function importStudents(text){
+  const [head, ...rows] = parseCsv(text.replace('\ufeff', ''));
+  const seen = new Set(db.students.map(s => s.roll));
+  const list = rows.map(r => Object.fromEntries(head.map((h, i) => [h, r[i] || ''])))
+    .filter(s => s.roll && s.name && s.father && s.cls && !seen.has(s.roll) && seen.add(s.roll));
+  if (!list.length) return alert('No new students found. Columns needed: roll, name, father, cls');
+  if (!confirm('Add ' + list.length + ' student(s)? ' + (rows.length - list.length) + ' row(s) will be skipped.')) return;
+  const allowedFields = MODULES.students.fields.map(f => f[0]).filter(f => f !== 'photo');
+  list.forEach(s => put('students', {...Object.fromEntries(allowedFields.filter(f => s[f]).map(f => [f, s[f]])), status:'Active', id:newId('students')}));
+}
+function importer(){
+  const file = el('input', {type:'file', accept:'.csv'});
+  file.onchange = async () => { importStudents(await file.files[0].text()); file.value = ''; };
+  return el('div', {className:'card noprint'}, el('b', {textContent:'Import students from Excel (CSV): '}), file,
+    button('Sample file', () => csv('students-sample', ['roll','name','father','cls','section','phone','fee'], [['101','Student Name','Father Name','5','A','03001234567','1000']]), 'gray'));
+}
+function payslip(x){
+  refresh = () => {};
+  $('main').replaceChildren(el('div', {className:'paper'}, letterhead('Salary Slip - ' + x.month),
+    table(['Detail','Value'], [['Staff', x.staff], ['Basic', money(x.basic)], ['Allowances', money(x.allowance)], ['Overtime', money(x.overtime)], ['Deductions', money(x.deduction)], ['Advance / Loan', money(x.advance)], ['Net Salary', money(netPay(x))], ['Status', x.status]]),
+    p('Signature: ____________________')), printButton(), button('Back', () => show('Payroll'), 'gray noprint'));
+}
+
 // ---------- Student profile and ID card ----------
 function profile(s){
   refresh = () => {};
-  const details = MODULES.students.fields.filter(([f]) => s[f]).map(([f, label]) => [label.replace('*', ''), s[f]]);
-  const parts = [el('div', {className:'paper'}, letterhead('Student Profile'), table(['Detail','Value'], details))];
+  const details = MODULES.students.fields.filter(([f]) => f !== 'photo' && s[f]).map(([f, label]) => [label.replace('*', ''), s[f]]);
+  const parts = [el('div', {className:'paper'}, letterhead('Student Profile'), ...photo(s), table(['Detail','Value'], details))];
   if (canRead('attendance')){
     const a = db.attendance.filter(x => x.roll === s.roll);
     parts.push(card(h3('Attendance'), p(['Present','Absent','Late','Leave','Half Day'].map(v => v + ': ' + a.filter(x => x.status === v).length).join(' | '))));
   }
   if (canRead('fees')) parts.push(card(h3('Fee Ledger'), table(['Date','Type','Month','Amount'], db.fees.filter(f => f.roll === s.roll).map(f => [f.date, f.kind || 'Tuition', f.month, money(f.amount)]))));
   if (canRead('marks')) parts.push(card(h3('Marks'), table(['Exam','Subject','Obtained','Total'], db.marks.filter(m => m.roll === s.roll).map(m => [m.exam, m.subject, m.got, m.total]))));
+  if (canRead('discipline')) parts.push(card(h3('Welfare & Discipline'), table(['Date','Type','Details'], db.discipline.filter(x => x.roll === s.roll).map(x => [x.date, x.type, x.detail]))));
   const idCard = () => $('main').replaceChildren(el('div', {className:'paper center', style:'max-width:300px'},
-    letterhead('STUDENT ID CARD'), h3(s.name), p('Father: ' + s.father), p('Class: ' + classOf(s)), p('Admission No: ' + s.roll), p('Phone: ' + (s.phone || '-'))),
+    letterhead('STUDENT ID CARD'), ...photo(s), h3(s.name), p('Father: ' + s.father), p('Class: ' + classOf(s)), p('Admission No: ' + s.roll), p('Phone: ' + (s.phone || '-'))),
     printButton(), button('Back', () => show('Students'), 'gray noprint'));
   $('main').replaceChildren(...parts, printButton(), button('ID Card', idCard, 'noprint'), button('Back', () => show('Students'), 'gray noprint'));
 }
@@ -271,12 +365,14 @@ function dues(){
   const month = el('input', {type:'month', value:today().slice(0, 7), onchange:() => draw()});
   const list = el('div');
   const heads = ['Adm No','Name','Class','Phone','Paid','Due'];
+  let links = [];
   let rows = [];
   function draw(){
     const data = dueList(month.value);
     rows = data.map(({s, paid, due}) => [s.roll, s.name, classOf(s), s.phone || '', paid, due]);
+    links = data.map(({s, due}) => whatsapp(s.phone, 'Assalam o Alaikum. Fee of ' + money(due) + ' for ' + s.name + ' (' + month.value + ') is pending. ' + school().name));
     const missing = active().filter(s => !num(s.fee)).length;
-    list.replaceChildren(h3('Total due: ' + money(sum(data, 'due'))), ...(missing ? [p(missing + ' student(s) have no Monthly Fee set.')] : []), table(heads, rows));
+    list.replaceChildren(h3('Total due: ' + money(sum(data, 'due'))), ...(missing ? [p(missing + ' student(s) have no Monthly Fee set.')] : []), table([...heads, 'Message'], rows.map((r, i) => [...r, links[i]])));
   }
   refresh = draw;
   draw();
@@ -300,9 +396,10 @@ function daily(key){
       const pick = el('select', {disabled:!canWrite(key)}, ...options(STATUSES, 'Not marked'));
       pick.value = record(x.ref)?.status || '';
       pick.onchange = () => mark(x.ref, pick.value);
-      return [x.label, x.name, pick];
+      const s = !staff && record(x.ref)?.status === 'Absent' && student(x.ref);
+      return [x.label, x.name, pick, s ? whatsapp(s.phone, 'Assalam o Alaikum. ' + s.name + ' was absent on ' + date.value + '. ' + school().name) : ''];
     });
-    list.replaceChildren(rows.length ? table([staff ? 'Designation' : 'Adm No','Name','Status'], rows) : p('No records yet.'));
+    list.replaceChildren(rows.length ? table([staff ? 'Designation' : 'Adm No','Name','Status',''], rows) : p('No records yet.'));
   }
   refresh = draw;
   draw();
@@ -491,7 +588,7 @@ function backup(){
       const data = JSON.parse(await file.files[0].text());
       if (!Array.isArray(data.students)) throw new Error();
       if (!confirm('Add the records in this backup to the school database?')) return;
-      KEYS.forEach(k => (data[k] || []).forEach(x => put(k, {...x, id: x.id || (k === 'attendance' ? x.date + '_' + encodeURIComponent(x.roll) : newId(k))})));
+      KEYS.filter(k => k !== 'audit').forEach(k => (data[k] || []).forEach(x => put(k, {...x, id: x.id || (k === 'attendance' ? x.date + '_' + encodeURIComponent(x.roll) : newId(k))})));
       show('Dashboard');
     } catch { alert('This is not a valid backup file.'); }
   };
@@ -499,17 +596,28 @@ function backup(){
     ...(role === 'admin' ? [card(p('Restore from a backup file:'), file)] : [])];
 }
 
+function activity(){
+  const list = el('div');
+  const draw = () => list.replaceChildren(table(['Time','User','Action','Section','Record'],
+    [...db.audit].sort((a, b) => b.time.localeCompare(a.time)).map(x => [new Date(x.time).toLocaleString(), x.user, x.action, x.section, x.detail])));
+  refresh = draw;
+  draw();
+  return [h2('Activity Log'), card(p('Latest 200 changes.'), list)];
+}
+
 // ---------- Menu: [name, what you need to read, view] ----------
 const PAGES = [
-  ['Dashboard','students',dashboard],['Students','students',pre => register('students', pre)],['Admissions','enquiries',() => register('enquiries')],
+  ['Dashboard','settings',dashboard],['Students','students',pre => register('students', pre)],['Admissions','enquiries',() => register('enquiries')],
   ['Attendance','attendance',() => daily('attendance')],['Fees','fees',() => register('fees')],['Fee Defaulters','fees',dues],['Expenses','expenses',() => register('expenses')],
   ['Marks Entry','marks',marksEntry],['Marks List','marks',() => register('marks')],['Result Sheet','marks',resultSheet],['Report Card','marks',reportCard],
-  ['Staff','staff',() => register('staff')],['Staff Attendance','staffatt',() => daily('staffatt')],
-  ['Timetable','timetable',() => register('timetable')],['Homework','homework',() => register('homework')],['Library','library',() => register('library')],
-  ['Transport','transport',() => register('transport')],['Events','events',() => register('events')],['Notices','notices',() => register('notices')],
-  ['Certificates','staff',certificates],['Reports','students',reports],['Settings','staff',settings],['Backup','staff',backup]
+  ['Welfare','discipline',() => register('discipline')],
+  ['Staff','staff',() => register('staff')],['Leave','leaves',() => register('leaves')],['Payroll','payroll',() => register('payroll')],['Staff Attendance','staffatt',() => daily('staffatt')],
+  ['Date Sheet','datesheet',() => register('datesheet')],['Timetable','timetable',() => register('timetable')],['Homework','homework',() => register('homework')],['Library','library',() => register('library')],
+  ['Transport','transport',() => register('transport')],['Hostel','hostel',() => register('hostel')],
+  ['Inventory','inventory',() => register('inventory')],['Suppliers','suppliers',() => register('suppliers')],['Alumni','alumni',() => register('alumni')],['Events','events',() => register('events')],['Notices','notices',() => register('notices')],
+  ['Certificates','enquiries',certificates],['Reports','students',reports],['Activity Log','audit',activity],['Settings','settings',settings],['Backup','settings',backup]
 ];
-const allowed = ([name, key]) => canRead(key) && !(name === 'Marks Entry' && !canWrite('marks')) && !(name === 'Settings' && role !== 'admin');
+const allowed = ([name, key]) => canRead(key) && !(name === 'Marks Entry' && !canWrite('marks')) && !(name === 'Settings' && role !== 'admin') && !(name === 'Backup' && !['admin','principal'].includes(role));
 function show(name, prefill){
   current = name;
   refresh = () => {};
@@ -555,7 +663,8 @@ auth.onAuthStateChanged(async user => {
     }
     await Promise.all(READ[role].map(k => new Promise((resolve, reject) => {
       let first = true;
-      stops.push(store.collection(k).onSnapshot(snap => {
+      const source = k === 'audit' ? store.collection(k).orderBy('time', 'desc').limit(200) : store.collection(k);
+      stops.push(source.onSnapshot(snap => {
         db[k] = snap.docs.map(d => ({id:d.id, ...d.data()}));
         if (first){ first = false; resolve(); } else refresh();
       }, reject));
