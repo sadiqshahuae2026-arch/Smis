@@ -41,6 +41,13 @@ th{background:#eff6ff}
 .center{text-align:center}
 #login{max-width:340px;margin:36px auto;text-align:center;border-top:6px solid #1d4ed8}
 #login input{width:95%}
+nav h4{color:#93c5fd;margin:12px 18px 4px;font-size:11px;text-transform:uppercase;grid-column:1/-1}
+.idgrid{display:flex;flex-wrap:wrap;gap:10px}
+.idcard{width:250px;background:#fff;border:2px solid #1d4ed8;border-radius:10px;padding:10px;text-align:center;font-size:13px;break-inside:avoid}
+.idcard .biglogo{width:45px;height:45px}
+.dmc{break-inside:avoid;break-after:page}
+.dmc:last-child{break-after:auto}
+.dmc table th,.dmc table td{border:1px solid #94a3b8;white-space:normal}
 @media(max-width:700px){.wrap{display:block}#menu{display:inline-block}nav{display:none;width:auto;min-height:0}nav.open{display:grid;grid-template-columns:1fr 1fr}main{padding:12px}}
 @media print{header,nav,.noprint,#menu{display:none!important}body{background:#fff}.card{box-shadow:none;padding:0}}
 @media(prefers-reduced-motion:reduce){.cube{animation:none}}
@@ -502,6 +509,95 @@ function reportCard(){
   return [h2('Report Card'), card(who, exam, printButton(), out)];
 }
 
+// ---------- DMC, roll number slips, award list, ID cards ----------
+function words(n){
+  const ones = ['Zero','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+  const tens = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  if (n < 20) return ones[n];
+  if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : '');
+  if (n < 1000) return ones[Math.floor(n / 100)] + ' Hundred' + (n % 100 ? ' ' + words(n % 100) : '');
+  return words(Math.floor(n / 1000)) + ' Thousand' + (n % 1000 ? ' ' + words(n % 1000) : '');
+}
+const inWords = v => words(Math.floor(v)) + (v % 1 ? ' point ' + String(Math.round((v % 1) * 100) / 100).slice(2).split('').map(d => words(Number(d))).join(' ') : '');
+
+function classPicker(exams, build, title){
+  const cls = el('select', {className:'noprint', onchange:() => { fill(); draw(); }}, ...options(classes(), 'Select class'));
+  const exam = el('select', {className:'noprint', onchange:() => draw()}, ...options(exams, 'Select exam'));
+  const who = el('select', {className:'noprint', onchange:() => draw()});
+  const out = el('div');
+  const members = () => active().filter(s => classOf(s) === cls.value).sort((a, b) => num(a.rollNo) - num(b.rollNo));
+  function fill(){
+    who.replaceChildren(el('option', {value:'', textContent:'All students'}), ...members().map(s => el('option', {value:s.roll, textContent:studentName(s.roll)})));
+  }
+  function draw(){
+    if (!cls.value || !exam.value) return out.replaceChildren(p('Choose class and exam.'));
+    const list = build(cls.value, exam.value, members().filter(s => !who.value || s.roll === who.value));
+    out.replaceChildren(...(list.length ? list : [p('No records for this class and exam.')]));
+  }
+  fill();
+  draw();
+  return [h2(title), card(cls, exam, who, printButton()), out];
+}
+
+function dmc(){
+  return classPicker(examNames(), (cls, exam, members) => {
+    const all = results(cls, exam), pass = num(school().passMark);
+    return all.filter(r => members.some(s => s.roll === r.s.roll)).map(r => el('div', {className:'paper dmc'},
+      letterhead('DETAILED MARKS CERTIFICATE (DMC)'),
+      p('Examination: ' + exam + (school().year ? ' | Session: ' + school().year : '')),
+      table(['Detail','Value'], [['Name', r.s.name], ['Father Name', r.s.father], ['Class', cls], ['Roll No', r.s.rollNo || '-'], ['Admission No', r.s.roll], ['Date of Birth', r.s.dob || '-']]),
+      el('br'),
+      table(['Subject','Total','Passing','Obtained','Grade','Remarks'], r.m.map(m => {
+        const pct = num(m.got) / num(m.total) * 100;
+        return [m.subject, m.total, Math.ceil(num(m.total) * pass / 100), m.got, pct >= pass ? grade(pct) : 'F', pct >= pass ? 'Pass' : 'Fail'];
+      })),
+      h3('Grand Total: ' + r.got + ' / ' + r.total),
+      p('Marks in words: ' + inWords(r.got)),
+      p('Percentage: ' + r.pct.toFixed(2) + '% | Grade: ' + (r.passed ? grade(r.pct) : 'F') + ' | Position: ' + (r.passed ? r.position : '-') + ' | Result: ' + (r.passed ? 'PASS' : 'FAIL')),
+      el('br'),
+      p('Class Teacher: ________   Exam Controller: ________   Principal: ________')));
+  }, 'DMC');
+}
+
+function slips(){
+  const exams = [...new Set(db.datesheet.map(d => d.exam))].sort();
+  return classPicker(exams, (cls, exam, members) => {
+    const papers = db.datesheet.filter(d => d.exam === exam && d.cls.trim().toLowerCase() === cls.toLowerCase()).sort((a, b) => a.date.localeCompare(b.date));
+    if (!papers.length) return [];
+    return members.map(s => el('div', {className:'paper dmc'}, letterhead('ROLL NUMBER SLIP - ' + exam), ...photo(s),
+      p('Name: ' + s.name + ' | Father: ' + s.father), p('Class: ' + cls + ' | Roll No: ' + (s.rollNo || '-') + ' | Admission No: ' + s.roll),
+      table(['Date','Subject','Time','Room'], papers.map(d => [d.date, d.subject, d.time || '-', d.room || '-'])),
+      p('Bring this slip to every paper.'), p('Exam Controller: ________   Principal: ________')));
+  }, 'Roll Number Slips');
+}
+
+function awardList(){
+  const cls = el('select', {className:'noprint', onchange:() => draw()}, ...options(classes(), 'Select class'));
+  const out = el('div');
+  function draw(){
+    const rows = active().filter(s => classOf(s) === cls.value).map((s, i) => [i + 1, s.rollNo || s.roll, s.name, s.father, '', '']);
+    out.replaceChildren(el('div', {className:'paper dmc', style:'max-width:100%'}, letterhead('AWARD LIST - Class ' + cls.value),
+      p('Exam: ____________  Subject: ____________  Total Marks: ______'),
+      table(['S.No','Roll No','Name','Father','Marks (figures)','Marks (words)'], rows), p('Examiner: ______________')));
+  }
+  draw();
+  return [h2('Award List'), card(cls, printButton()), out];
+}
+
+function idCards(){
+  const cls = el('select', {className:'noprint', onchange:() => draw()}, ...options(classes(), 'Select class'));
+  const out = el('div', {className:'idgrid'});
+  function draw(){
+    const list = active().filter(s => classOf(s) === cls.value);
+    out.replaceChildren(...(list.length ? list.map(s => el('div', {className:'idcard'},
+      el('img', {className:'biglogo', src:'logo.png', alt:'', onerror(){ this.remove(); }}),
+      el('b', {textContent:school().name}), p('STUDENT ID CARD'), ...photo(s), el('b', {textContent:s.name}),
+      p('Father: ' + s.father), p('Class: ' + classOf(s) + ' | Adm No: ' + s.roll), p('Phone: ' + (s.phone || '-')), p('Principal: ________'))) : [p('Choose a class.')]));
+  }
+  draw();
+  return [h2('Student ID Cards'), card(cls, printButton()), out];
+}
+
 // ---------- Certificates ----------
 function certificates(){
   const who = studentSelect(db.students, () => draw());
@@ -607,16 +703,35 @@ function activity(){
 
 // ---------- Menu: [name, what you need to read, view] ----------
 const PAGES = [
-  ['Dashboard','settings',dashboard],['Students','students',pre => register('students', pre)],['Admissions','enquiries',() => register('enquiries')],
-  ['Attendance','attendance',() => daily('attendance')],['Fees','fees',() => register('fees')],['Fee Defaulters','fees',dues],['Expenses','expenses',() => register('expenses')],
-  ['Marks Entry','marks',marksEntry],['Marks List','marks',() => register('marks')],['Result Sheet','marks',resultSheet],['Report Card','marks',reportCard],
-  ['Welfare','discipline',() => register('discipline')],
-  ['Staff','staff',() => register('staff')],['Leave','leaves',() => register('leaves')],['Payroll','payroll',() => register('payroll')],['Staff Attendance','staffatt',() => daily('staffatt')],
-  ['Date Sheet','datesheet',() => register('datesheet')],['Timetable','timetable',() => register('timetable')],['Homework','homework',() => register('homework')],['Library','library',() => register('library')],
-  ['Transport','transport',() => register('transport')],['Hostel','hostel',() => register('hostel')],
-  ['Inventory','inventory',() => register('inventory')],['Suppliers','suppliers',() => register('suppliers')],['Alumni','alumni',() => register('alumni')],['Events','events',() => register('events')],['Notices','notices',() => register('notices')],
-  ['Certificates','enquiries',certificates],['Reports','students',reports],['Activity Log','audit',activity],['Settings','settings',settings],['Backup','settings',backup]
+  ['Dashboard','settings',dashboard],
+  'Students',
+  ['Students','students',pre => register('students', pre)],['Admissions','enquiries',() => register('enquiries')],['Attendance','attendance',() => daily('attendance')],
+  ['ID Cards','enquiries',idCards],['Certificates','enquiries',certificates],['Welfare','discipline',() => register('discipline')],
+  'Examination',
+  ['Date Sheet','datesheet',() => register('datesheet')],['Roll No Slips','datesheet',slips],['Award List','marks',awardList],['Marks Entry','marks',marksEntry],
+  ['Marks List','marks',() => register('marks')],['Result Sheet','marks',resultSheet],['DMC','marks',dmc],['Report Card','marks',reportCard],
+  'Fees & Accounts',
+  ['Fees','fees',() => register('fees')],['Fee Defaulters','fees',dues],['Expenses','expenses',() => register('expenses')],['Payroll','payroll',() => register('payroll')],
+  'Staff',
+  ['Staff','staff',() => register('staff')],['Staff Attendance','staffatt',() => daily('staffatt')],['Leave','leaves',() => register('leaves')],
+  'School',
+  ['Timetable','timetable',() => register('timetable')],['Homework','homework',() => register('homework')],['Library','library',() => register('library')],
+  ['Transport','transport',() => register('transport')],['Hostel','hostel',() => register('hostel')],['Inventory','inventory',() => register('inventory')],
+  ['Suppliers','suppliers',() => register('suppliers')],['Events','events',() => register('events')],['Notices','notices',() => register('notices')],['Alumni','alumni',() => register('alumni')],
+  'System',
+  ['Reports','students',reports],['Activity Log','audit',activity],['Settings','settings',settings],['Backup','settings',backup]
 ];
+function menu(name){
+  const items = [];
+  let heading = '';
+  PAGES.forEach(x => {
+    if (typeof x === 'string') return heading = x;
+    if (!allowed(x)) return;
+    if (heading){ items.push(el('h4', {textContent:heading})); heading = ''; }
+    items.push(el('button', {textContent:x[0], className:x[0] === name ? 'on' : '', onclick:() => show(x[0])}));
+  });
+  return items;
+}
 const allowed = ([name, key]) => canRead(key) && !(name === 'Marks Entry' && !canWrite('marks')) && !(name === 'Settings' && role !== 'admin') && !(name === 'Backup' && !['admin','principal'].includes(role));
 function show(name, prefill){
   current = name;
@@ -624,7 +739,7 @@ function show(name, prefill){
   $('title').textContent = school().name;
   $('main').replaceChildren(...PAGES.find(x => x[0] === name)[2](prefill));
   $('nav').className = '';
-  $('nav').replaceChildren(...PAGES.filter(allowed).map(([n]) => el('button', {textContent:n, className:n === name ? 'on' : '', onclick:() => show(n)})),
+  $('nav').replaceChildren(...menu(name),
     el('button', {textContent:'Logout', onclick:() => auth.signOut().then(() => location.reload())}));
 }
 $('menu').onclick = () => $('nav').classList.toggle('open');
