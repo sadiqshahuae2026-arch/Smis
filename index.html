@@ -51,6 +51,25 @@ nav h4{color:#93c5fd;margin:12px 18px 4px;font-size:11px;text-transform:uppercas
 @media(max-width:700px){.wrap{display:block}#menu{display:inline-block}nav{display:none;width:auto;min-height:0}nav.open{display:grid;grid-template-columns:1fr 1fr}main{padding:12px}}
 @media print{header,nav,.noprint,#menu{display:none!important}body{background:#fff}.card{box-shadow:none;padding:0}}
 @media(prefers-reduced-motion:reduce){.cube{animation:none}}
+body{background:#f4f6f9;color:#111827;font-family:Arial,sans-serif}
+header{background:#111827;justify-content:center;text-align:center}
+nav{width:250px;background:#1f2937;padding-top:16px}
+nav .brand{color:#fff;text-align:center;font-size:24px;font-weight:700;padding:6px 10px 14px;grid-column:1/-1}
+nav button{color:#fff;padding:11px 20px}
+nav button.on,nav button:hover{background:#374151}
+nav h4{color:#9ca3af}
+main{padding:20px}
+.card{border-radius:10px;box-shadow:0 2px 5px #0000001a}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:15px;margin-bottom:16px}
+.stats .card{border:0;text-align:center;display:flex;flex-direction:column-reverse;gap:6px;margin:0}
+.stats b{font-size:28px;color:#111827}
+table th,table td{border:1px solid #ddd}
+th{background:#e5e7eb}
+.btn{background:#374151}.btn.gray{background:#6b7280}.btn.red{background:#b91c1c}
+#status:empty{display:none}
+#menu{background:#1f2937}
+@media(min-width:701px){nav{position:sticky;top:0;height:100vh;overflow-y:auto;min-height:0;align-self:flex-start}}
+@media print{body{background:#fff}}
 </style>
 </head>
 <body>
@@ -600,41 +619,61 @@ function idCards(){
 
 // ---------- Certificates ----------
 function certificates(){
-  const who = studentSelect(db.students, () => draw());
-  const kind = el('select', {className:'noprint', onchange:() => draw()}, ...options(['Character Certificate','School Leaving Certificate','Transfer Certificate','Bonafide Certificate']));
+  const staffOk = canRead('staff');
+  const kind = el('select', {className:'noprint', onchange:() => { fill(); draw(); }}, ...options(['School Leaving Certificate','Sports Certificate', ...(staffOk ? ['Experience Certificate'] : []), 'Character Certificate','Transfer Certificate','Bonafide Certificate']));
+  const who = el('select', {className:'noprint', onchange:() => draw()});
+  const event = el('input', {className:'noprint', placeholder:'Game / event and position', oninput:() => draw()});
   const serial = el('input', {placeholder:'Serial No', className:'noprint', oninput:() => draw()});
   const out = el('div');
+  const forStaff = () => kind.value === 'Experience Certificate';
+  function fill(){
+    who.replaceChildren(el('option', {value:'', textContent:forStaff() ? 'Select staff' : 'Select student'}),
+      ...(forStaff() ? db.staff.map(x => el('option', {value:x.id, textContent:x.name + ' - ' + x.post}))
+        : db.students.map(x => el('option', {value:x.roll, textContent:studentName(x.roll) + ' - ' + classOf(x)}))));
+    event.style.display = kind.value === 'Sports Certificate' ? '' : 'none';
+  }
   function draw(){
-    const s = student(who.value);
-    if (!s) return out.replaceChildren(p('Select a student. Check the wording before signing.'));
-    const id = s.name + ', child of ' + s.father + ', Admission No ' + s.roll;
+    const s = forStaff() ? db.staff.find(x => x.id === who.value) : student(who.value);
+    if (!s) return out.replaceChildren(p('Select a name. Check the wording before signing.'));
+    const id = forStaff() ? s.name : s.name + ', child of ' + s.father + ', Admission No ' + s.roll;
     const born = s.dob ? ' The date of birth in our record is ' + s.dob + '.' : '';
     const text = {
-      'Character Certificate': 'This is to certify that ' + id + ', has been a student of class ' + classOf(s) + ' at this school. To the best of our knowledge, the student bears a good moral character.',
-      'School Leaving Certificate': 'This is to certify that ' + id + ', attended this school up to class ' + classOf(s) + ' and is leaving the school.' + born,
-      'Transfer Certificate': 'This is to certify that ' + id + ', of class ' + classOf(s) + ', is permitted to transfer to another school.' + born,
-      'Bonafide Certificate': 'This is to certify that ' + id + ', is a bonafide student of class ' + classOf(s) + ' at this school.' + born
-    }[kind.value];
+      'School Leaving Certificate': () => 'This is to certify that ' + id + ', attended this school up to class ' + classOf(s) + ' and is leaving the school.' + born,
+      'Sports Certificate': () => 'This certificate is awarded to ' + id + ', of class ' + classOf(s) + ', in recognition of: ' + (event.value || '______________') + '.',
+      'Experience Certificate': () => 'This is to certify that ' + id + ' has served at this school as ' + s.post + ' from ' + (s.joined || '__________') + ' to ' + (s.status === 'Left' ? '__________' : 'date') + '. We wish them success.',
+      'Character Certificate': () => 'This is to certify that ' + id + ', has been a student of class ' + classOf(s) + ' at this school. To the best of our knowledge, the student bears a good moral character.',
+      'Transfer Certificate': () => 'This is to certify that ' + id + ', of class ' + classOf(s) + ', is permitted to transfer to another school.' + born,
+      'Bonafide Certificate': () => 'This is to certify that ' + id + ', is a bonafide student of class ' + classOf(s) + ' at this school.' + born
+    }[kind.value]();
     out.replaceChildren(el('div', {className:'paper'}, letterhead(kind.value), p('Serial No: ' + (serial.value || '______') + '    Date: ' + today()), p(text), el('br'), p('Principal Signature and Stamp: ______________')));
   }
+  fill();
   draw();
-  return [h2('Certificates'), card(who, kind, serial, printButton(), out)];
+  return [h2('Certificates'), card(kind, who, event, serial, printButton(), out)];
 }
 
 // ---------- Dashboard, reports, settings, backup ----------
 function dashboard(){
   const stat = (label, value) => card(label, el('b', {textContent:value}));
   const month = today().slice(0, 7), t = db.attendance.filter(a => a.date === today()), st = db.staffatt.filter(a => a.date === today());
-  const stats = [stat('Active students', active().length), stat('Classes', classes().length)];
-  if (canRead('staff')) stats.push(stat('Staff', db.staff.filter(x => x.status !== 'Left').length), stat('Staff present today', st.filter(a => ['Present','Late'].includes(a.status)).length));
-  if (canRead('attendance')) stats.push(stat('Students present today', t.filter(a => ['Present','Late'].includes(a.status)).length), stat('Absent today', t.filter(a => a.status === 'Absent').length));
-  if (canRead('fees')) stats.push(stat('Fees today', money(sum(db.fees.filter(f => f.date === today()), 'amount'))), stat('Tuition due this month', money(sum(dueList(month), 'due'))));
+  const stats = [];
+  const staffList = db.staff.filter(x => x.status !== 'Left');
+  const marked = t.filter(a => a.status);
+  if (canRead('students')) stats.push(stat('Students', active().length));
+  if (canRead('staff')) stats.push(stat('Teachers', staffList.filter(x => /teacher/i.test(x.post)).length));
+  if (canRead('attendance')) stats.push(stat('Attendance today', marked.length ? Math.round(marked.filter(a => ['Present','Late'].includes(a.status)).length / marked.length * 100) + '%' : '-'));
+  if (canRead('fees')) stats.push(stat('Fees this month', money(sum(db.fees.filter(f => f.date.startsWith(month)), 'amount'))));
+  const more = [];
+  if (canRead('students')) more.push(stat('Classes', classes().length));
+  if (canRead('staff')) more.push(stat('All staff', staffList.length), stat('Staff present today', st.filter(a => ['Present','Late'].includes(a.status)).length));
+  if (canRead('attendance')) more.push(stat('Students present today', t.filter(a => ['Present','Late'].includes(a.status)).length), stat('Absent today', t.filter(a => a.status === 'Absent').length));
+  if (canRead('fees')) more.push(stat('Fees today', money(sum(db.fees.filter(f => f.date === today()), 'amount'))), stat('Tuition due this month', money(sum(dueList(month), 'due'))));
   const quick = [['Students','students','Add student'],['Attendance','attendance','Mark attendance'],['Fees','fees','Collect fee'],['Marks Entry','marks','Enter marks']].filter(q => canWrite(q[1]));
   const upcoming = db.events.filter(e => e.date >= today()).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
   const notices = [...db.notices].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const recent = db.students.filter(s => s.admitted).sort((a, b) => b.admitted.localeCompare(a.admitted)).slice(0, 5);
   refresh = () => show('Dashboard');
-  return [h2('Dashboard'), el('div', {className:'stats'}, ...stats),
+  return [h2(role === 'admin' ? 'Admin Dashboard' : 'Dashboard'), el('div', {className:'stats'}, ...stats), el('div', {className:'stats'}, ...more),
     ...(quick.length ? [card(h3('Quick links'), ...quick.map(q => button(q[2], () => show(q[0]))))] : []),
     card(h3('Upcoming events and holidays'), table(['Date','Event','Type'], upcoming.map(e => [e.date, e.name, e.type]))),
     card(h3('Notices'), table(['Date','Heading','Message'], notices.map(n => [n.date, n.name, n.detail]))),
@@ -739,7 +778,7 @@ function show(name, prefill){
   $('title').textContent = school().name;
   $('main').replaceChildren(...PAGES.find(x => x[0] === name)[2](prefill));
   $('nav').className = '';
-  $('nav').replaceChildren(...menu(name),
+  $('nav').replaceChildren(el('div', {className:'brand', textContent:'AL-FAJAR'}), ...menu(name),
     el('button', {textContent:'Logout', onclick:() => auth.signOut().then(() => location.reload())}));
 }
 $('menu').onclick = () => $('nav').classList.toggle('open');
