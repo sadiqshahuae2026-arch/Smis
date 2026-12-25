@@ -154,7 +154,7 @@ const classOf = s => s.cls + (s.section ? '-' + s.section : '');
 const classes = () => [...new Set(active().map(classOf))].sort((a, b) => a.localeCompare(b, undefined, {numeric:true}));
 const student = roll => db.students.find(s => s.roll === roll);
 const studentName = roll => student(roll) ? student(roll).name + ' (' + roll + ')' : roll;
-const school = () => ({name:'Al-Fajar Education Academy Akhunkalay', address:'', phone:'', year:'', passMark:'40', ...db.settings[0]});
+const school = () => ({name:'Al-Fajar Education Academy Akhunkalay', address:'', phone:'', year:'', passMark:'40', feeStart:'', lateFine:'', dueDay:'10', ...db.settings[0]});
 
 function el(tag, props = {}, ...kids){
   const e = Object.assign(document.createElement(tag), props);
@@ -187,7 +187,7 @@ const MODULES = {
   students: {title:'Students', fields:[['roll','Admission No*'],['name','Student Name*'],['father','Father Name*'],['cls','Class*'],['section','Section'],['rollNo','Roll No'],['house','House'],
     ['gender','Gender','select',['Male','Female']],['dob','Date of Birth','date'],['bform','B-Form No'],['phone','Guardian Phone','tel'],['address','Address'],['previous','Previous School'],
     ['admitted','Admission Date','date'],['fee','Monthly Fee','number'],['discount','Monthly Discount','number'],['route','Transport Route'],['photo','Photo','photo'],['status','Status','select',['Active','Left','Transferred','Graduated']],['notes','Notes']]},
-  enquiries: {title:'Admissions', fields:[['date','Enquiry Date*','date'],['name','Child Name*'],['father','Father Name*'],['phone','Phone*','tel'],['cls','Class Wanted*'],['test','Test / Interview Result'],['status','Status','select',['New','Follow-up','Test Passed','Admitted','Rejected']],['notes','Notes']]},
+  enquiries: {title:'Admissions', fields:[['date','Enquiry Date*','date'],['name','Child Name*'],['father','Father Name*'],['phone','Phone*','tel'],['cls','Class Wanted*'],['test','Test / Interview Result'],['score','Test Score','number'],['documents','Documents','select',['Pending','Complete']],['status','Status','select',['New','Follow-up','Test Passed','Admitted','Rejected']],['notes','Notes']]},
   staff: {title:'Staff', fields:[['name','Name*'],['post','Designation*'],['phone','Phone','tel'],['qualification','Qualification'],['joined','Joining Date','date'],['salary','Monthly Salary','number'],['subjects','Classes / Subjects'],['status','Status','select',['Active','Left']]]},
   fees: {title:'Fees', fields:[['roll','Student*','student'],['kind','Fee Type','select',['Tuition','Admission','Annual','Examination','Transport','Fine','Other']],['month','Month*','month'],['amount','Amount Paid*','number'],['date','Payment Date*','date'],['method','Method','select',['Cash','Bank','Online']]]},
   expenses: {title:'Expenses', fields:[['date','Date*','date'],['category','Category','select',['Salary','Rent','Utilities','Stationery','Maintenance','Transport','Other']],['detail','Detail*'],['amount','Amount*','number']]},
@@ -405,6 +405,120 @@ function dues(){
   return [h2('Fee Defaulters'), card(month, printButton(), button('Excel (CSV)', () => csv('fee-dues', heads, rows), 'noprint'), list)];
 }
 
+// ---------- Fee vouchers and cashbook ----------
+function monthsBetween(from, to){
+  const out = [];
+  let [y, m] = from.split('-').map(Number);
+  while (out.length < 36){
+    const key = y + '-' + String(m).padStart(2, '0');
+    if (key >= to) break;
+    out.push(key);
+    if (++m > 12){ m = 1; y++; }
+  }
+  return out;
+}
+function balance(s, month){
+  const net = Math.max(0, num(s.fee) - num(s.discount));
+  const paid = k => sum(db.fees.filter(f => f.roll === s.roll && f.month === k && (f.kind || 'Tuition') === 'Tuition'), 'amount');
+  let from = school().feeStart;
+  if (from && s.admitted && s.admitted.slice(0, 7) > from) from = s.admitted.slice(0, 7);
+  const arrears = /^\d{4}-\d{2}$/.test(from) ? monthsBetween(from, month).reduce((t, k) => t + Math.max(0, net - paid(k)), 0) : 0;
+  return {current:Math.max(0, net - paid(month)), arrears};
+}
+function vouchers(){
+  const cls = el('select', {className:'noprint', onchange:() => draw()}, ...options(classes(), 'Select class'));
+  const month = el('input', {type:'month', className:'noprint', value:today().slice(0, 7), onchange:() => draw()});
+  const out = el('div');
+  function draw(){
+    const st = school();
+    const due = month.value + '-' + String(Math.min(28, num(st.dueDay) || 10)).padStart(2, '0');
+    const list = active().filter(s => classOf(s) === cls.value).map(s => ({s, ...balance(s, month.value)})).filter(x => x.current + x.arrears > 0);
+    out.replaceChildren(...(list.length ? list.map(({s, current, arrears}) => el('div', {className:'dmc'}, ...['School Copy','Parent Copy'].map(copy =>
+      el('div', {className:'paper'}, el('b', {textContent:st.name + ' - FEE VOUCHER (' + copy + ')'}),
+        p(s.name + ' | Father: ' + s.father + ' | Class: ' + classOf(s) + ' | Adm No: ' + s.roll),
+        table(['Detail','Amount'], [['Tuition ' + month.value, money(current)], ['Arrears', money(arrears)], ['Payable by ' + due, money(current + arrears)], ['After due date', money(current + arrears + num(st.lateFine))]]),
+        p('Cashier: ____________'))))) : [p('Choose a class. Only students with fee due are shown.')]));
+  }
+  draw();
+  const classFee = el('input', {type:'number', min:0, placeholder:'Monthly fee'});
+  const setFee = () => {
+    const list = active().filter(s => classOf(s) === cls.value);
+    if (!list.length || classFee.value === '') return alert('Choose a class and type the fee.');
+    if (confirm('Set monthly fee ' + classFee.value + ' for ' + list.length + ' student(s) of ' + cls.value + '?')){ list.forEach(s => put('students', {...s, fee:classFee.value})); draw(); }
+  };
+  return [h2('Fee Vouchers'), card(cls, month, printButton(), ...(canWrite('students') ? [el('div', {className:'noprint'}, el('b', {textContent:'Class fee setup: '}), classFee, button('Apply to class', setFee))] : [])), out];
+}
+function cashbook(){
+  const month = el('input', {type:'month', value:today().slice(0, 7), onchange:() => draw()});
+  const list = el('div');
+  const heads = ['Date','Detail','Income','Expense','Balance'];
+  let rows = [];
+  function draw(){
+    const all = [...db.fees.map(f => ({date:f.date, detail:(f.kind || 'Tuition') + ' fee - ' + studentName(f.roll), inn:num(f.amount), out:0})),
+      ...db.expenses.map(e => ({date:e.date, detail:e.category + ' - ' + e.detail, inn:0, out:num(e.amount)}))].sort((a, b) => a.date.localeCompare(b.date));
+    let total = all.filter(x => x.date.slice(0, 7) < month.value).reduce((t, x) => t + x.inn - x.out, 0);
+    const opening = total;
+    rows = all.filter(x => x.date.startsWith(month.value)).map(x => { total += x.inn - x.out; return [x.date, x.detail, x.inn || '', x.out || '', total]; });
+    list.replaceChildren(p('Opening balance: ' + money(opening)), table(heads, rows), h3('Closing balance: ' + money(total)));
+  }
+  refresh = draw;
+  draw();
+  return [h2('Cashbook'), card(month, printButton(), button('Excel (CSV)', () => csv('cashbook', heads, rows), 'noprint'), list)];
+}
+
+// ---------- Merit list, result analysis, timetable grid ----------
+function merit(){
+  const list = el('div');
+  function draw(){
+    const wanted = [...new Set(db.enquiries.map(q => q.cls))].sort();
+    list.replaceChildren(...(wanted.length ? wanted.map(c => el('div', {}, h3('Class ' + c), table(['Merit No','Name','Father','Score','Documents','Status'],
+      db.enquiries.filter(q => q.cls === c && q.score !== '' && q.score != null && q.status !== 'Rejected').sort((a, b) => num(b.score) - num(a.score))
+        .map((q, i) => [i + 1, q.name, q.father, q.score, q.documents || 'Pending', q.status])))) : [p('Add test scores in Admissions.')]));
+  }
+  refresh = draw;
+  draw();
+  return [h2('Admission Merit List'), card(printButton(), list)];
+}
+function analysis(){
+  const exam = el('select', {onchange:() => draw()}, ...options(examNames(), 'Select exam'));
+  const out = el('div');
+  function draw(){
+    const rows = [];
+    classes().forEach(c => {
+      const marks = results(c, exam.value).flatMap(r => r.m);
+      [...new Set(marks.map(m => m.subject))].sort().forEach(sub => {
+        const l = marks.filter(m => m.subject === sub), pct = l.map(m => num(m.got) / num(m.total) * 100), present = l.filter(m => !isAbsent(m));
+        const passed = present.filter(m => num(m.got) / num(m.total) * 100 >= num(school().passMark)).length;
+        rows.push([c, sub, present.length, l.length - present.length, passed, present.length ? Math.round(passed / present.length * 100) + '%' : '-',
+          present.length ? Math.round(present.reduce((t, m) => t + num(m.got) / num(m.total) * 100, 0) / present.length) + '%' : '-', Math.round(Math.max(...pct)) + '%']);
+      });
+    });
+    out.replaceChildren(table(['Class','Subject','Appeared','Absent','Passed','Pass rate','Average','Highest'], rows));
+  }
+  refresh = draw;
+  draw();
+  return [h2('Result Analysis'), card(exam, printButton(), out)];
+}
+function timetableView(){
+  const by = el('select', {onchange:() => { fill(); draw(); }}, ...options(['Class','Teacher']));
+  const pick = el('select', {onchange:() => draw()});
+  const out = el('div');
+  const key = () => by.value === 'Class' ? 'cls' : 'teacher';
+  const fill = () => pick.replaceChildren(...options([...new Set(db.timetable.map(t => t[key()]))].sort()));
+  function draw(){
+    const mine = db.timetable.filter(t => t[key()] === pick.value);
+    const periods = [...new Set(mine.map(t => num(t.period)))].sort((a, b) => a - b);
+    out.replaceChildren(h3(by.value + ': ' + (pick.value || '-') + ' (' + mine.length + ' periods a week)'),
+      table(['Day', ...periods.map(n => 'Period ' + n)], ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map(day => [day, ...periods.map(n => {
+        const t = mine.find(x => x.day === day && num(x.period) === n);
+        return t ? t.subject + ' (' + (by.value === 'Class' ? t.teacher : t.cls) + ')' : '-';
+      })])));
+  }
+  fill();
+  draw();
+  return [h2('Timetable View'), card(by, pick, printButton(), out)];
+}
+
 // ---------- Attendance ----------
 const STATUSES = ['Present','Absent','Late','Leave','Half Day'];
 function daily(key){
@@ -451,12 +565,13 @@ function results(cls, exam){
   const list = db.students.filter(s => classOf(s) === cls).map(s => {
     const m = db.marks.filter(x => x.roll === s.roll && x.exam === exam);
     const got = sum(m, 'got'), total = sum(m, 'total');
-    const passed = m.every(x => num(x.got) / num(x.total) * 100 >= num(school().passMark));
+    const passed = m.every(x => !isAbsent(x) && num(x.got) / num(x.total) * 100 >= num(school().passMark));
     return {s, m, got, total, pct: total ? got / total * 100 : 0, passed};
   }).filter(r => r.m.length).sort((a, b) => b.pct - a.pct);
   list.forEach(r => r.position = 1 + list.filter(o => o.pct > r.pct).length);
   return list;
 }
+const isAbsent = m => !!m.absent && !num(m.got);
 const examNames = () => [...new Set(db.marks.map(m => m.exam))].sort();
 
 function marksEntry(){
@@ -471,18 +586,21 @@ function marksEntry(){
     boxes = [];
     if (!cls.value || !exam.value.trim() || !subject.value.trim()) return list.replaceChildren(p('Choose class, exam and subject.'));
     const rows = active().filter(s => classOf(s) === cls.value).map(s => {
-      const box = el('input', {type:'number', min:0, step:'any', value:find(s.roll)?.got ?? ''});
-      boxes.push({s, box});
-      return [s.roll, s.name, box];
+      const old = find(s.roll);
+      const box = el('input', {type:'number', min:0, step:'any', value:old?.got ?? ''});
+      const absent = el('input', {type:'checkbox', checked:!!old?.absent, onchange:() => { box.value = absent.checked ? 0 : ''; box.disabled = absent.checked; }});
+      box.disabled = absent.checked;
+      boxes.push({s, box, absent});
+      return [s.roll, s.name, box, absent];
     });
-    list.replaceChildren(table(['Adm No','Name','Obtained'], rows), button('Save All Marks', saveAll));
+    list.replaceChildren(table(['Adm No','Name','Obtained','Absent'], rows), button('Save All Marks', saveAll));
   }
   function saveAll(){
     const max = num(total.value), filled = boxes.filter(b => b.box.value !== '');
     if (max <= 0 || filled.some(b => num(b.box.value) > max || num(b.box.value) < 0)) return alert('Check the total and obtained marks.');
-    filled.forEach(({s, box}) => {
+    filled.forEach(({s, box, absent}) => {
       const e = exam.value.trim(), sub = subject.value.trim();
-      put('marks', {id: find(s.roll)?.id || newId('marks'), roll:s.roll, exam:e, subject:sub, got:box.value, total:total.value});
+      put('marks', {id: find(s.roll)?.id || newId('marks'), roll:s.roll, exam:e, subject:sub, got:box.value, total:total.value, absent:absent.checked});
     });
     alert('Saved ' + filled.length + ' result(s).');
   }
@@ -518,7 +636,7 @@ function reportCard(){
     if (!r) return out.replaceChildren(p('Choose a student who has marks entered.'));
     out.replaceChildren(el('div', {className:'paper'}, letterhead('Report Card - ' + exam.value),
       p('Name: ' + s.name + ' | Father: ' + s.father + ' | Class: ' + classOf(s) + ' | Adm No: ' + s.roll),
-      table(['Subject','Obtained','Total'], r.m.map(m => [m.subject, m.got, m.total])),
+      table(['Subject','Obtained','Total'], r.m.map(m => [m.subject, isAbsent(m) ? 'Absent' : m.got, m.total])),
       h3('Total: ' + r.got + ' / ' + r.total + ' (' + r.pct.toFixed(1) + '%) Grade ' + (r.passed ? grade(r.pct) : 'F')),
       p('Position: ' + r.position + ' | Result: ' + (r.passed ? 'PASS' : 'FAIL')),
       p('Class Teacher: ________   Principal: ________')));
@@ -568,7 +686,7 @@ function dmc(){
       el('br'),
       table(['Subject','Total','Passing','Obtained','Grade','Remarks'], r.m.map(m => {
         const pct = num(m.got) / num(m.total) * 100;
-        return [m.subject, m.total, Math.ceil(num(m.total) * pass / 100), m.got, pct >= pass ? grade(pct) : 'F', pct >= pass ? 'Pass' : 'Fail'];
+        return [m.subject, m.total, Math.ceil(num(m.total) * pass / 100), isAbsent(m) ? 'Absent' : m.got, pct >= pass ? grade(pct) : 'F', pct >= pass && !isAbsent(m) ? 'Pass' : 'Fail'];
       })),
       h3('Grand Total: ' + r.got + ' / ' + r.total),
       p('Marks in words: ' + inWords(r.got)),
@@ -693,6 +811,7 @@ function reports(){
       parts.push(h3('Income'), table(['Fee type','Amount'], group(fees, 'kind', 'Tuition')), h3('Expenses'), table(['Category','Amount'], group(exp, 'category', 'Other')),
         h3('Income ' + money(sum(fees, 'amount')) + ' - Expenses ' + money(sum(exp, 'amount')) + ' = Balance ' + money(sum(fees, 'amount') - sum(exp, 'amount'))));
     }
+    if (canRead('inventory')) parts.push(h3('Stock value: ' + money(db.inventory.filter(i => i.condition !== 'Disposed').reduce((t, i) => t + num(i.qty) * num(i.cost), 0))));
     out.replaceChildren(...parts);
   }
   refresh = draw;
@@ -702,7 +821,7 @@ function reports(){
 function settings(){
   const s = school();
   const form = el('form');
-  const inputs = [['name','School name'],['address','Address'],['phone','Phone'],['year','Academic year'],['passMark','Pass mark %']].map(([f, label]) => {
+  const inputs = [['name','School name'],['address','Address'],['phone','Phone'],['year','Academic year'],['passMark','Pass mark %'],['feeStart','Count arrears from month (YYYY-MM)'],['dueDay','Fee due day of month'],['lateFine','Late fine']].map(([f, label]) => {
     const input = el('input', {value:s[f], title:label, type:f === 'passMark' ? 'number' : 'text'});
     form.append(el('p', {}, el('label', {}, label + ' ', input)));
     return [f, input];
@@ -744,17 +863,17 @@ function activity(){
 const PAGES = [
   ['Dashboard','settings',dashboard],
   'Students',
-  ['Students','students',pre => register('students', pre)],['Admissions','enquiries',() => register('enquiries')],['Attendance','attendance',() => daily('attendance')],
+  ['Students','students',pre => register('students', pre)],['Admissions','enquiries',() => register('enquiries')],['Merit List','enquiries',merit],['Attendance','attendance',() => daily('attendance')],
   ['ID Cards','enquiries',idCards],['Certificates','enquiries',certificates],['Welfare','discipline',() => register('discipline')],
   'Examination',
   ['Date Sheet','datesheet',() => register('datesheet')],['Roll No Slips','datesheet',slips],['Award List','marks',awardList],['Marks Entry','marks',marksEntry],
-  ['Marks List','marks',() => register('marks')],['Result Sheet','marks',resultSheet],['DMC','marks',dmc],['Report Card','marks',reportCard],
+  ['Marks List','marks',() => register('marks')],['Result Sheet','marks',resultSheet],['DMC','marks',dmc],['Result Analysis','marks',analysis],['Report Card','marks',reportCard],
   'Fees & Accounts',
-  ['Fees','fees',() => register('fees')],['Fee Defaulters','fees',dues],['Expenses','expenses',() => register('expenses')],['Payroll','payroll',() => register('payroll')],
+  ['Fees','fees',() => register('fees')],['Fee Vouchers','fees',vouchers],['Fee Defaulters','fees',dues],['Cashbook','expenses',cashbook],['Expenses','expenses',() => register('expenses')],['Payroll','payroll',() => register('payroll')],
   'Staff',
   ['Staff','staff',() => register('staff')],['Staff Attendance','staffatt',() => daily('staffatt')],['Leave','leaves',() => register('leaves')],
   'School',
-  ['Timetable','timetable',() => register('timetable')],['Homework','homework',() => register('homework')],['Library','library',() => register('library')],
+  ['Timetable','timetable',() => register('timetable')],['Timetable View','timetable',timetableView],['Homework','homework',() => register('homework')],['Library','library',() => register('library')],
   ['Transport','transport',() => register('transport')],['Hostel','hostel',() => register('hostel')],['Inventory','inventory',() => register('inventory')],
   ['Suppliers','suppliers',() => register('suppliers')],['Events','events',() => register('events')],['Notices','notices',() => register('notices')],['Alumni','alumni',() => register('alumni')],
   'System',
