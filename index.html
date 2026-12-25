@@ -1086,6 +1086,24 @@ function struckOff(){
     card(table(['Adm No','Name','Class','Status','Date',''], list.map(s => [s.roll, s.name, classOf(s), s.status, s.leftOn || '',
       canWrite('students') ? button('Readmit', () => { put('students', {...s, status:'Active'}); show('Struck Off Students'); }) : ''])))];
 }
+function deleteStudent(){
+  const who = studentSelect(db.students, () => draw());
+  const info2 = el('p');
+  const linked = ['attendance','fees','marks','library','discipline','hostel','charges','sales'];
+  const records = roll => linked.flatMap(k => db[k].filter(x => x.roll === roll).map(x => [k, x.id]));
+  function draw(){ const s = student(who.value); info2.textContent = s ? s.name + ', class ' + classOf(s) + ': ' + records(s.roll).length + ' linked record(s).' : ''; }
+  const go = () => {
+    const s = student(who.value);
+    if (!s) return alert('Select a student.');
+    const list = records(s.roll);
+    if (prompt('This permanently deletes ' + s.name + ' and ' + list.length + ' linked record(s), including fee payments. Download a backup first. To confirm, type the Admission No: ' + s.roll) !== s.roll) return alert('Nothing was deleted.');
+    list.forEach(([k, id]) => drop(k, id));
+    drop('students', s.id);
+    alert(s.name + ' was deleted.');
+    show('Delete Student');
+  };
+  return [h2('Delete Student'), card(p('If the student only left the school, use Struck Off Students instead, which keeps the history.'), who, info2, button('Delete Permanently', go, 'red'))];
+}
 const promotionPage = () => [h2('Students Promotion'), promotion()];
 const addStudent = () => register('students').slice(0, 2);
 
@@ -1401,7 +1419,7 @@ const PAGES = [
   ['ID Card Setting','settings',optionPage('ID Card Setting', [['idValid','Valid until'],['idNote','Footer text']]),'settings'],
   '2. Students',
   ['Add New Student','students',addStudent,'students'],['Students Management','students',pre => register('students', pre)],['Students Detail List','students',studentLists],['No. of Students per Class','students',perClass],
-  ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Student Reports','students',reports],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
+  ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Delete Student','settings',deleteStudent,'students'],['Student Reports','students',reports],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
   '3. Examination',
   ['Add Exam Group','settings',R('examgroups'),'settings'],['Combine Exam Groups','settings',addOnly('combined'),'settings'],['View Combine Groups','settings',R('combined')],['Grade Setting','settings',R('grades'),'settings'],
   ['Add Paper / Subject','settings',R('subjects'),'settings'],['Create Datesheet','datesheet',R('datesheet')],['Issue Roll No Slips','datesheet',slips],['Print Date Sheet','datesheet',datesheetPrint],
@@ -1447,7 +1465,7 @@ const PAGES = [
   '18. More',
   ['Library','library',R('library')],['Hostel','hostel',R('hostel')],['Welfare','discipline',R('discipline')],['Alumni','alumni',R('alumni')],['Result Sheet','marks',resultSheet],['Activity Log','audit',activity],['Backup','settings',backup]
 ];
-const allowed = x => canRead(x[1]) && (!x[3] || canWrite(x[3])) && !(x[0] === 'Backup' && !['admin','principal'].includes(role));
+const allowed = x => canRead(x[1]) && (!x[3] || canWrite(x[3])) && !(x[0] === 'Delete Student' && role !== 'admin') && !(x[0] === 'Backup' && !['admin','principal'].includes(role));
 let openGroup = '';
 function menu(name){
   const items = [];
