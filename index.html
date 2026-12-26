@@ -145,6 +145,68 @@ label select{margin:4px}
 .idcard.design.pat-ornate{border:5px double var(--c1)}
 @media(max-width:700px){#title{font-size:15px}#me span.who{display:none}#me{padding:3px}.info{flex-direction:column-reverse;align-items:center}.info dl{grid-template-columns:auto 1fr;width:100%}.summary{grid-template-columns:1fr 1fr}.paper{padding:16px}}
 @media print{@page{size:A4;margin:10mm}.info{flex-direction:row}.info dl{grid-template-columns:auto 1fr auto 1fr}.summary{grid-template-columns:repeat(4,1fr)}.idgrid{justify-content:center}}
+
+/* new patterns */
+.design.pat-corner{background:linear-gradient(var(--c2),var(--c2)) left 16px top 16px/70px 5px no-repeat,linear-gradient(var(--c2),var(--c2)) left 16px top 16px/5px 70px no-repeat,linear-gradient(var(--c2),var(--c2)) right 16px top 16px/70px 5px no-repeat,linear-gradient(var(--c2),var(--c2)) right 16px top 16px/5px 70px no-repeat,linear-gradient(var(--c2),var(--c2)) left 16px bottom 16px/70px 5px no-repeat,linear-gradient(var(--c2),var(--c2)) left 16px bottom 16px/5px 70px no-repeat,linear-gradient(var(--c2),var(--c2)) right 16px bottom 16px/70px 5px no-repeat,linear-gradient(var(--c2),var(--c2)) right 16px bottom 16px/5px 70px no-repeat,#fff}
+.paper.design.pat-corner{border:3px solid var(--c1);outline:none;padding:34px}
+.design.pat-security{background:repeating-linear-gradient(35deg,color-mix(in srgb,var(--c1) 7%,white) 0 1px,#0000 1px 9px),repeating-linear-gradient(-35deg,color-mix(in srgb,var(--c2) 10%,white) 0 1px,#0000 1px 9px),#fff}
+.paper.design.pat-security{border:8px ridge var(--c1);outline:2px solid var(--c2);outline-offset:-16px;padding:28px}
+.design.pat-diamond{background:conic-gradient(from 45deg,var(--c2) 0 0) left 12px top 12px/22px 22px no-repeat,conic-gradient(var(--c2) 0 0) right 12px top 12px/22px 22px no-repeat,conic-gradient(var(--c2) 0 0) left 12px bottom 12px/22px 22px no-repeat,conic-gradient(var(--c2) 0 0) right 12px bottom 12px/22px 22px no-repeat,#fff}
+.paper.design.pat-diamond{border:4px double var(--c1);outline:2px solid var(--c1);outline-offset:-42px;padding:52px}
+/* professional DMC */
+.pro{font-size:13px;line-height:1.45}
+.pro .meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-weight:700;font-size:12px;margin-bottom:10px}
+.pro table{font-size:12px}
+.pro th,.pro td{padding:5px 6px;text-align:center}
+.pro td:nth-child(2),.pro td:nth-child(6){text-align:left}
+.pro .totalrow td{font-weight:700;border-top:2px solid #111}
+.pro .totalrow td:first-child{text-align:right}
+.pro .totalrow td:nth-child(5){text-align:left}
+.resultline{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:700;margin:6px 0}
+.stamp{border:3px double;border-radius:6px;padding:2px 18px;font-size:18px;letter-spacing:3px;transform:rotate(-4deg)}
+.stamp.pass{color:#15803d}.stamp.fail{color:#b91c1c}
+.gradekey{text-align:center;font-size:11px;border-top:1px solid #cbd5e1;border-bottom:1px solid #cbd5e1;padding:3px;margin:6px 0}
+.footnote{text-align:center;font-size:10px;color:#475569;margin-top:8px}
+/* layouts */
+.dmc.lay-modern .head{background:var(--c1);color:#fff;border:0;border-bottom:5px solid var(--c2);border-radius:8px;padding:10px}
+.dmc.lay-modern .head h2,.dmc.lay-modern .head small{color:#fff}
+.dmc.lay-modern .head img{background:#fff;border-radius:50%;width:74px;height:74px}
+.dmc.lay-modern .doctitle{border-radius:30px}
+.dmc.lay-modern th{background:var(--c1);color:#fff}
+.dmc.lay-modern tbody tr:nth-child(even){background:color-mix(in srgb,var(--c1) 6%,#fff0)}
+.dmc.lay-modern .summary div{border:0;border-top:4px solid var(--c2);background:color-mix(in srgb,var(--c1) 8%,white);border-radius:8px}
+.dmc.lay-royal{font-family:Georgia,'Times New Roman',serif}
+.dmc.lay-royal .head{flex-direction:column;gap:4px;border-bottom:3px double var(--c2)}
+.dmc.lay-royal .head div{padding:0}
+.dmc.lay-royal .head h2{font-size:26px;letter-spacing:2px}
+.dmc.lay-royal .head img{width:78px;height:78px}
+.dmc.lay-royal .doctitle{background:none;color:var(--c1);border:0;border-top:2px solid var(--c2);border-bottom:2px solid var(--c2);border-radius:0;font-weight:700;letter-spacing:3px}
+.dmc.lay-royal .summary div{border:3px double var(--c2)}
+.dmc.lay-simple .doctitle{background:none;color:#111;border:2px solid var(--c1)}
+.dmc.lay-simple th{background:#fff;color:#111}
+/* bubble sheet */
+.paper.bsheet{position:relative;border:1px solid #111;outline:none;padding:30px 34px;color:#111;break-inside:avoid;break-after:page;line-height:1.3}
+.paper.bsheet:last-child{break-after:auto}
+.mark{position:absolute;width:16px;height:16px;background:#000}
+.mark.tl{left:8px;top:8px}.mark.tr{right:8px;top:8px}.mark.bl{left:8px;bottom:8px}.mark.br{right:8px;bottom:8px}
+.bsheet .head img{width:56px;height:56px}.bsheet .doctitle{margin:8px auto}
+.btop{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;margin-bottom:10px}
+.bfields{flex:1;display:flex;flex-direction:column;gap:9px;font-size:13px}
+.bfields>div>b{border-bottom:1px dotted #64748b}
+.bhow{font-size:11px;border:1px solid #111;padding:5px}
+.brollbox{text-align:center;border:1px solid #111;padding:4px;font-size:11px}
+.broll{display:flex}
+.broll>div{display:flex;flex-direction:column;align-items:center;gap:1px;padding:0 1px}
+.digit{display:block;width:17px;height:18px;border:1px solid #111;font-weight:700;margin-bottom:2px}
+.bub{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border:1.3px solid #111;border-radius:50%;font:normal 9px Arial;margin:0 2px;flex:none;vertical-align:middle}
+.bub.full{background:#000;color:#fff}
+.bcols{display:grid;gap:8px;border-top:2px solid #111;padding-top:8px}
+.bq{display:flex;align-items:center;justify-content:center;height:19px}
+.bq b{width:24px;text-align:right;font-size:11px;margin-right:3px}
+.bq:nth-child(5n){margin-bottom:4px}
+.bsheet .signs{margin-top:28px}
+@page{size:A4;margin:8mm}
+@media print{.paper.dmc,.paper.bsheet{max-width:none;margin:0 auto}.paper.bsheet{padding:24px 30px}.bfields{gap:4px}.bsheet .head{padding-bottom:4px}.bsheet .head h2{font-size:18px}.bsheet .head img{width:46px;height:46px}.bsheet .doctitle{margin:4px auto;padding:3px 18px}.btop{margin-bottom:6px}.bq{height:17px}.bq:nth-child(5n){margin-bottom:3px}.bsheet .signs{margin-top:22px}main{padding:0}.paper .scroll{overflow:visible}.bsheet .bub{margin:0 1px}}
 </style>
 </head>
 <body>
@@ -804,20 +866,27 @@ function dmc(exams = examNames(), title = 'DMC'){
   const design = designer(() => 'dmc', () => redraw());
   return classPicker(exams, (cls, exam, members) => {
     const all = results(cls, exam), pass = num(school().passMark);
-    return all.filter(r => members.some(s => s.roll === r.s.roll)).map(r => design.apply(el('div', {className:'paper dmc'},
-      el('img', {className:'watermark', src:LOGO, alt:''}),
-      letterhead('Detailed Marks Certificate'),
-      p('Examination: ' + exam + (school().year ? ' | Session: ' + school().year : '') + ' | Date of issue: ' + today()),
-      el('div', {className:'info'}, info([['Name', r.s.name], ['Father Name', r.s.father], ['Class', cls], ['Roll No', r.s.rollNo], ['Admission No', r.s.roll], ['Date of Birth', r.s.dob]]), ...(school().dmcPhoto === 'No' ? [] : [photoBox(r.s)])),
-      table(['Subject','Total','Passing','Obtained','Grade','Remarks'], r.m.map(m => {
-        const pct = num(m.got) / num(m.total) * 100;
-        return [m.subject, m.total, Math.ceil(num(m.total) * pass / 100), isAbsent(m) ? 'Absent' : m.got, pct >= pass ? grade(pct) : 'F', pct >= pass && !isAbsent(m) ? 'Pass' : 'Fail'];
-      })),
-      el('div', {className:'summary'}, ...[['Grand Total', r.got + ' / ' + r.total], ['Percentage', r.pct.toFixed(2) + '%'], ['Grade', r.passed ? grade(r.pct) : 'F'], ['Position', r.passed && school().dmcPosition !== 'No' ? r.position : '-']]
-        .map(([a, b]) => el('div', {}, a, el('b', {textContent:b})))),
-      p('Marks in words: ' + inWords(r.got) + ' | Result: ' + (r.passed ? 'PASS' : 'FAIL')),
-      el('small', {textContent:'Grades: A+ 80% and above, A 70-79, B 60-69, C 50-59, D ' + pass + '-49, F below ' + pass + '.'}),
-      p(school().dmcNote || ''), signs('Class Teacher', 'Controller of Examinations', 'Principal'))));
+    const year = school().year || new Date().getFullYear();
+    return all.filter(r => members.some(s => s.roll === r.s.roll)).map(r => {
+      const sheetTable = table(['S.No','Subject','Total Marks','Passing Marks','Obtained','Obtained in Words','Grade','Remarks'], r.m.map((m, i) => {
+        const pct = num(m.got) / num(m.total) * 100, ok = pct >= pass && !isAbsent(m);
+        return [i + 1, m.subject, m.total, Math.ceil(num(m.total) * pass / 100), isAbsent(m) ? 'Absent' : m.got, isAbsent(m) ? '-' : inWords(num(m.got)), ok ? grade(pct) : 'F', ok ? 'Pass' : 'Fail'];
+      }));
+      sheetTable.querySelector('tbody').append(el('tr', {className:'totalrow'}, ...[['Grand Total', 2], [r.total, 1], ['', 1], [r.got, 1], [inWords(r.got), 1], [r.passed ? grade(r.pct) : 'F', 1], [r.passed ? 'Pass' : 'Fail', 1]]
+        .map(([t, span]) => el('td', {textContent:t, colSpan:span}))));
+      return design.apply(el('div', {className:'paper dmc pro'},
+        el('img', {className:'watermark', src:LOGO, alt:''}),
+        letterhead('Detailed Marks Certificate'),
+        el('div', {className:'meta'}, el('span', {textContent:'DMC No: ' + r.s.roll + '/' + year}), el('span', {textContent:exam + (school().year ? ' | Session ' + school().year : '')}), el('span', {textContent:'Issued: ' + today()})),
+        el('div', {className:'info'}, info([['Student Name', r.s.name], ['Father Name', r.s.father], ['Class', cls], ['Roll No', r.s.rollNo], ['Admission No', r.s.roll], ['Date of Birth', r.s.dob]]), ...(school().dmcPhoto === 'No' ? [] : [photoBox(r.s)])),
+        sheetTable,
+        el('div', {className:'summary'}, ...[['Marks Obtained', r.got + ' / ' + r.total], ['Percentage', r.pct.toFixed(2) + '%'], ['Grade', r.passed ? grade(r.pct) : 'F'], ['Position', r.passed && school().dmcPosition !== 'No' ? r.position : '-']]
+          .map(([a, b]) => el('div', {}, a, el('b', {textContent:b})))),
+        el('div', {className:'resultline'}, el('span', {textContent:'Result:'}), el('span', {className:'stamp ' + (r.passed ? 'pass' : 'fail'), textContent:r.passed ? 'PASSED' : 'FAILED'})),
+        el('div', {className:'gradekey', textContent:'Grading: A+ 80% and above | A 70-79% | B 60-69% | C 50-59% | D ' + pass + '-49% | F below ' + pass + '%'}),
+        p(school().dmcNote || ''), signs('Class Teacher', 'Controller of Examinations', 'Principal'),
+        el('div', {className:'footnote', textContent:'Errors and omissions excepted. Any cutting or overwriting makes this certificate invalid.'})));
+    });
   }, title, draw => { redraw = draw; return design.bar; });
 }
 
@@ -1421,6 +1490,48 @@ function optionPage(title, fields, note){
   };
 }
 
+// ================= Bubble (OMR style) answer sheets =================
+const bubble = (text, filled) => el('i', {className:'bub' + (filled ? ' full' : ''), textContent:text});
+function bubbleSheet({student:st, exam = '', subject = '', count = 50, choices = 4}){
+  const blank = v => v || '________________';
+  const letters = ['A','B','C','D','E'].slice(0, choices);
+  const digits = String(st?.rollNo || '').replace(/\D/g, '');
+  const width = Math.max(4, digits.length), roll = digits ? digits.padStart(width, '0') : '';
+  const columns = Math.min(4, Math.max(2, Math.ceil(count / 25))), per = Math.ceil(count / columns);
+  const field = (a, b) => el('div', {}, el('span', {textContent:a + ': '}), el('b', {textContent:blank(b)}));
+  return el('div', {className:'paper bsheet'},
+    ...['tl','tr','bl','br'].map(c => el('div', {className:'mark ' + c})),
+    letterhead('Bubble Answer Sheet'),
+    el('div', {className:'btop'},
+      el('div', {className:'bfields'}, field('Name', st?.name), field('Father Name', st?.father), field('Class', st && classOf(st)), field('Exam', exam), field('Subject', subject), field('Date', ''),
+        el('div', {className:'bhow'}, el('span', {textContent:'Use a black or blue ball pen. Fill one circle fully.  Correct: '}), bubble('', true), el('span', {textContent:'  Wrong: '}), bubble('✓'), bubble('✗'))),
+      el('div', {className:'brollbox'}, el('b', {textContent:'ROLL NO'}), el('div', {className:'broll'}, ...Array.from({length:width}, (_, d) => el('div', {},
+        el('span', {className:'digit', textContent:roll[d] || ' '}), ...Array.from({length:10}, (_, n) => bubble(String(n), roll[d] === String(n)))))))),
+    el('div', {className:'bcols', style:'grid-template-columns:repeat(' + columns + ',1fr)'}, ...Array.from({length:columns}, (_, c) => el('div', {},
+      ...Array.from({length:Math.max(0, Math.min(per, count - c * per))}, (_, i) => el('div', {className:'bq'}, el('b', {textContent:c * per + i + 1}), ...letters.map(l => bubble(l))))))),
+    signs('Candidate Signature', 'Invigilator', 'Checked By'),
+    el('div', {className:'footnote', textContent:'Marks obtained: ______ / ' + count}));
+}
+function bubblePage(){
+  const cls = el('select', {className:'noprint', onchange:() => { fill(); draw(); }}, ...options(classes(), 'Blank sheet (no class)'));
+  const who = el('select', {className:'noprint', onchange:() => draw()});
+  const exam = el('input', {className:'noprint', placeholder:'Exam name', oninput:() => draw()});
+  const subject = el('input', {className:'noprint', placeholder:'Subject', oninput:() => draw()});
+  const count = el('select', {className:'noprint', onchange:() => draw()}, ...options(['20','30','50','75','100']));
+  count.value = '50';
+  const choices = el('select', {className:'noprint', onchange:() => draw()}, ...options(['4','5']));
+  const out = el('div');
+  const members = () => active().filter(s => classOf(s) === cls.value).sort((a, b) => num(a.rollNo) - num(b.rollNo));
+  function fill(){ who.replaceChildren(el('option', {value:'', textContent:'All students'}), ...members().map(s => el('option', {value:s.roll, textContent:studentName(s.roll)}))); }
+  function draw(){
+    const list = cls.value ? members().filter(s => !who.value || s.roll === who.value) : [undefined];
+    out.replaceChildren(...list.map(st => bubbleSheet({student:st, exam:exam.value, subject:subject.value, count:Number(count.value), choices:Number(choices.value)})));
+  }
+  fill();
+  draw();
+  return [h2('Bubble Answer Sheets'), card(cls, who, exam, subject, el('label', {className:'noprint'}, 'Questions ', count), el('label', {className:'noprint'}, 'Options ', choices), printButton()), out];
+}
+
 // ================= Downloads (blank forms) =================
 const line = label => el('p', {textContent:label + ': ______________________________'});
 const sheet = (title, ...body) => el('div', {className:'paper dmc'}, letterhead(title), ...body);
@@ -1438,8 +1549,7 @@ const FORMS = {
   'Empty DMC': () => [sheet('Detailed Marks Certificate', line('Name'), line('Father Name'), line('Class'), line('Roll No'), blankRows(['Subject','Total','Obtained','Grade','Remarks'], 9, Array(9).fill(' ')), line('Total Marks'), line('Result'), signs('Class Teacher','Controller of Examinations','Principal'))],
   'Report Card Form': () => [sheet('Report Card', line('Name'), line('Class'), blankRows(['Subject','1st Term','2nd Term','Annual','Remarks'], 9, Array(9).fill(' ')), line('Attendance'), line('Teacher Remarks'), signs('Class Teacher','Parent','Principal'))],
   'Answer Sheet': () => [sheet('Answer Sheet', line('Name'), line('Roll No'), line('Class'), line('Subject'), ...Array.from({length:22}, () => el('div', {style:'border-bottom:1px solid #94a3b8;height:30px'})))],
-  'Bubble Sheet': () => [sheet('Bubble Answer Sheet', line('Name'), line('Roll No'), line('Subject'), p('Fill one circle completely for each question.'),
-    el('div', {style:'columns:3;font:16px/1.9 monospace'}, ...Array.from({length:60}, (_, i) => el('div', {textContent:String(i + 1).padStart(2, '0') + '  Ⓐ Ⓑ Ⓒ Ⓓ'}))))]
+  'Bubble Sheet': () => [bubbleSheet({})]
 };
 const formPage = name => () => [h2(name), printButton(), ...FORMS[name]()];
 const kindPage = kind => () => certificates(kind);
@@ -1547,27 +1657,30 @@ function importPage(){
 // ================= Designs for DMC, certificates and ID cards =================
 const THEMES = {'Navy & Gold':['#14254a','#d99e00'], 'Green & Gold':['#14532d','#c99700'], 'Maroon & Gold':['#7f1d1d','#c99700'],
   'Purple & Silver':['#4c1d95','#8b95a7'], 'Teal & Orange':['#0f5e63','#e8760c'], 'Royal Blue & Red':['#1d4ed8','#c81e1e'], 'Black & Gold':['#111111','#b8860b']};
-const PATTERNS = ['Classic','Ornate','Dotted','Striped Border','Color Bands'];
+const PATTERNS = ['Classic','Ornate','Dotted','Striped Border','Color Bands','Corner Frames','Security Lines','Diamond Corners'];
+const LAYOUTS = ['Modern','Royal','Simple'];
 const CERT_DEFAULTS = {'Birth Certificate':['Teal & Orange','Dotted'], 'Sports Certificate':['Royal Blue & Red','Striped Border'], 'Character Certificate':['Maroon & Gold','Ornate'],
   'School Leaving Certificate':['Navy & Gold','Ornate'], 'Experience Certificate':['Green & Gold','Color Bands']};
 function designer(kind, redraw, fallback = () => ['Navy & Gold','Classic']){
   let chosen = false;
   const theme = el('select', {title:'Colour'}, ...options(Object.keys(THEMES)));
   const pattern = el('select', {title:'Pattern'}, ...options(PATTERNS));
+  const layout = el('select', {title:'Layout'}, ...options(LAYOUTS));
   const key = () => kind();
   const sync = () => {
     const saved = school().designs?.[key()];
-    if (!chosen) [theme.value, pattern.value] = saved || fallback();
+    if (!chosen){ [theme.value, pattern.value] = saved || fallback(); layout.value = saved?.[2] || 'Modern'; }
   };
-  theme.onchange = pattern.onchange = () => { chosen = true; redraw(); };
-  const save = () => { put('settings', {...school(), id:'school', designs:{...school().designs, [key()]:[theme.value, pattern.value]}}); chosen = false; alert('Design saved.'); };
-  const bar = el('div', {className:'noprint'}, el('label', {}, 'Colour ', theme), el('label', {}, 'Pattern ', pattern), ...(role === 'admin' ? [button('Save design', save, 'gray')] : []));
+  theme.onchange = pattern.onchange = layout.onchange = () => { chosen = true; redraw(); };
+  const save = () => { put('settings', {...school(), id:'school', designs:{...school().designs, [key()]:[theme.value, pattern.value, ...(key() === 'dmc' ? [layout.value] : [])]}}); chosen = false; alert('Design saved.'); };
+  const bar = el('div', {className:'noprint'}, el('label', {}, 'Colour ', theme), el('label', {}, 'Pattern ', pattern), ...(kind() === 'dmc' ? [el('label', {}, 'Layout ', layout)] : []), ...(role === 'admin' ? [button('Save design', save, 'gray')] : []));
   const apply = node => {
     sync();
     const [c1, c2] = THEMES[theme.value] || THEMES['Navy & Gold'];
     node.style.setProperty('--c1', c1);
     node.style.setProperty('--c2', c2);
     node.classList.add('design', 'pat-' + pattern.value.split(' ')[0].toLowerCase());
+    if (key() === 'dmc') node.classList.add('lay-' + layout.value.toLowerCase());
     return node;
   };
   return {bar, apply, reset:() => chosen = false};
@@ -1625,7 +1738,7 @@ const PAGES = [
   '3. Examination',
   ['Add Exam Group','settings',R('examgroups'),'settings'],['Combine Exam Groups','settings',addOnly('combined'),'settings'],['View Combine Groups','settings',R('combined')],['Grade Setting','settings',R('grades'),'settings'],
   ['Add Paper / Subject','settings',R('subjects'),'settings'],['Create Datesheet','datesheet',R('datesheet')],['Issue Roll No Slips','datesheet',slips],['Print Date Sheet','datesheet',datesheetPrint],
-  ['Empty Marks Sheet','marks',awardList],['Enter Marks Classwise','marks',marksEntry,'marks'],['Update Marks Classwise','marks',marksEntry,'marks'],['Single Marks Entry','marks',R('marks')],['Delete Exam Entry','marks',deleteExam,'marks'],
+  ['Bubble Answer Sheets','marks',bubblePage],['Empty Marks Sheet','marks',awardList],['Enter Marks Classwise','marks',marksEntry,'marks'],['Update Marks Classwise','marks',marksEntry,'marks'],['Single Marks Entry','marks',R('marks')],['Delete Exam Entry','marks',deleteExam,'marks'],
   ['Filled Marks Sheet','marks',filledSheet],['Generate Result','marks',resultSheet],['Class Wise Report','marks',() => classResult('Class Wise Report', l => l)],['Section Wise Report','marks',() => classResult('Section Wise Report', l => l)],
   ['Exam Summary','marks',analysis],['Overall Top Ten','marks',topTen],['Position List Classwise','marks',() => classResult('Position List Classwise', l => l.filter(r => r.passed))],['Issue DMC','marks',() => dmc()],['Issue Combine DMC','marks',combineDmc],['Report Card','marks',reportCard],
   '4. Fee Corner',
