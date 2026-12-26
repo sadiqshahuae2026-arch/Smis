@@ -1850,6 +1850,132 @@ function importPage(){
   return [h2('Import Students from Excel'), card(p('Choose your Excel file (.xlsx, .xls or .csv). Nothing is saved until you check the preview and tap Add.'), file, out)];
 }
 
+// ================= Import fees from Excel =================
+function toMonth(v, year){
+  const t = String(v || '').trim().toLowerCase();
+  if (!t) return '';
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(t)) return t;
+  const date = toDate(t);
+  if (date) return date.slice(0, 7);
+  const i = MONTHS.findIndex(m => t.startsWith(m.toLowerCase()));
+  if (i < 0) return '';
+  const y = t.match(/\d{4}/) || (t.match(/\D(\d{2})$/) ? ['20' + t.slice(-2)] : null);
+  return (y ? y[0] : year) + '-' + String(i + 1).padStart(2, '0');
+}
+function importFees(){
+  refresh = () => {};
+  const FIELDS = [['roll','Admission No',HEADERS.roll],['name','Student Name',HEADERS.name],['father','Father Name',HEADERS.father],['cls','Class',HEADERS.cls],
+    ...(canWrite('students') ? [['fee','Monthly Fee',HEADERS.fee]] : []),
+    ...(canWrite('charges') ? [['arrears','Arrears (old dues)',HEADERS.arrears]] : []),
+    ['paid','Paid Amount',['paidamount','paid','amountpaid','received','receivedamount','feepaid','feereceived','amount']],
+    ['date','Payment Date',['paymentdate','paiddate','date','receiptdate']], ['month','Month',['month','feemonth','formonth']]];
+  const file = el('input', {type:'file', accept:'.xlsx,.xls,.csv'});
+  const month = el('input', {type:'month', value:today().slice(0, 7)});
+  const included = el('input', {type:'checkbox', checked:true});
+  const match = el('div'), out = el('div');
+  let sheets = {}, pick = {}, rows = [], start = 0;
+
+  const sample = () => csv('fee-sheet', ['Admission No','Student Name','Father Name','Class','Monthly Fee','Arrears','Paid Amount','Payment Date','Month'],
+    active().sort((a, b) => classOf(a).localeCompare(classOf(b), undefined, {numeric:true})).map(x => [x.roll, x.name, x.father || '', x.cls, x.fee || '', '', '', '', '']));
+
+  file.onchange = async () => {
+    try {
+      match.replaceChildren(p('Reading the file...')); out.replaceChildren();
+      await loadExcelReader();
+      const book = XLSX.read(await file.files[0].arrayBuffer(), {type:'array', cellDates:true, raw:true});
+      sheets = Object.fromEntries(book.SheetNames.map(n => [n, XLSX.utils.sheet_to_json(book.Sheets[n], {header:1, raw:false, dateNF:'yyyy-mm-dd', defval:''})]));
+      const which = el('select', {onchange:() => columns(which.value)}, ...options(book.SheetNames));
+      match.replaceChildren(...(book.SheetNames.length > 1 ? [el('label', {}, 'Sheet ', which)] : []), el('div'));
+      columns(book.SheetNames[0]);
+    } catch (e) { match.replaceChildren(p('Could not read this file: ' + e.message)); }
+  };
+
+  function columns(sheet){
+    rows = sheets[sheet];
+    const known = FIELDS.flatMap(f => f[2]);
+    const score = r => r.map(clean).filter(c => known.includes(c)).length;
+    start = rows.slice(0, 15).reduce((best, r, i) => score(r) > score(rows[best]) ? i : best, 0);
+    const heads = (rows[start] || []).map((h, i) => String(h).trim() || 'Column ' + (i + 1));
+    const used = new Set();
+    pick = {};
+    const lines = FIELDS.map(([f, label, names2]) => {
+      const sel = el('select', {onchange:() => preview()}, el('option', {value:'', textContent:'- not in file -'}), ...heads.map((h, i) => el('option', {value:String(i), textContent:h})));
+      const cells = (rows[start] || []).map(clean);
+      const i = names2.map(n => cells.indexOf(n)).find(i => i >= 0 && !used.has(i));
+      if (i !== undefined){ sel.value = String(i); used.add(i); }
+      pick[f] = sel;
+      return [label, sel];
+    });
+    match.lastChild.replaceChildren(h3('Check the columns'), p('Choose which column of your file goes to each item.'), table(['In the software','Column in your file'], lines),
+      el('label', {}, 'Month for payments without a Month column ', month),
+      el('label', {}, included, ' Arrears already include this month\'s fee'));
+    month.onchange = included.onchange = () => preview();
+    preview();
+  }
+
+  function read(){
+    const value = (r, f) => pick[f] && pick[f].value !== '' ? String(r[Number(pick[f].value)] ?? '').trim() : '';
+    const amount = v => v.replace(/[^\d.]/g, '');
+    const low = v => String(v || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const good = [], bad = [];
+    rows.slice(start + 1).forEach((r, i) => {
+      const v = Object.fromEntries(FIELDS.map(([f]) => [f, value(r, f)]));
+      if (!v.roll && !v.name) return;
+      const line = start + i + 2;
+      let found = v.roll ? db.students.filter(x => x.roll === v.roll) : [];
+      // the admission number only counts when the name agrees with it
+      if (v.name) found = found.filter(x => low(x.name) === low(v.name));
+      if (!found.length && v.name) found = db.students.filter(x => low(x.name) === low(v.name) && (!v.father || low(x.father) === low(v.father)) && (!v.cls || low(x.cls) === low(v.cls) || low(classOf(x)) === low(v.cls)));
+      if (found.length !== 1) return bad.push([line, v.name || v.roll, found.length ? 'More than one student matches' : 'Student not found']);
+      const data = {s:found[0], fee:amount(v.fee), arrears:amount(v.arrears), paid:amount(v.paid), date:toDate(v.date), month:toMonth(v.month, month.value.slice(0, 4)) || (v.month ? '' : month.value)};
+      if (num(data.paid) && !data.month) return bad.push([line, data.s.name, 'Month not understood: ' + v.month]);
+      if (data.fee === '' && data.arrears === '' && !num(data.paid)) return;
+      good.push(data);
+    });
+    return {good, bad};
+  }
+
+  function preview(){
+    if (pick.roll.value === '' && pick.name.value === '') return out.replaceChildren(p('Choose the column for Admission No or Student Name.'));
+    if (['fee','arrears','paid'].every(f => !pick[f] || pick[f].value === '')) return out.replaceChildren(p('Choose at least one money column: Monthly Fee, Arrears or Paid Amount.'));
+    const {good, bad} = read();
+    const total = f => money(good.reduce((t, x) => t + num(x[f]), 0));
+    const go = button('Save fees of ' + good.length + ' row(s)', () => {
+      if (!month.value) return alert('Choose the month.');
+      if (!confirm('Save these fee details? Monthly fee total: ' + total('fee') + ', arrears total: ' + total('arrears') + ', payments total: ' + total('paid'))) return;
+      go.disabled = true;
+      good.forEach(save);
+      out.replaceChildren(h3('Fees are being saved. Check them in Dues List and Fee Receipts.'), p('Keep this page open for a minute.'));
+    });
+    out.replaceChildren(h3(good.length + ' matched, ' + bad.length + ' not matched'),
+      p('Monthly fee: ' + total('fee') + ' | Arrears: ' + total('arrears') + ' | Payments: ' + total('paid')),
+      ...(good.length ? [el('div', {}, go)] : []),
+      table(['Name','Class','Monthly Fee','Arrears','Paid','Month'], good.slice(0, 20).map(x => [x.s.name, classOf(x.s), x.fee, x.arrears, x.paid, num(x.paid) ? x.month : ''])),
+      p(good.length > 20 ? 'Showing the first 20 only.' : ''),
+      ...(bad.length ? [h3('Not matched'), table(['Excel row','Name','Reason'], bad.slice(0, 50))] : []));
+  }
+
+  function save({s, fee, arrears, paid, date, month:m}){
+    if (fee !== '' && canWrite('students')) put('students', {...db.students.find(x => x.id === s.id), fee});
+    const id = 'arrears_' + encodeURIComponent(s.roll);
+    let base = db.charges.find(c => c.id === id);
+    if (arrears !== '' && canWrite('charges')){
+      if (num(arrears)){
+        base = {id, roll:s.roll, month:base?.month || month.value, kind:'Arrears', amount:String(num(arrears)), includes:included.checked, date:today()};
+        put('charges', base);
+      } else if (base){ drop('charges', id); base = null; }
+    }
+    if (!num(paid)) return;
+    // money for a month that is inside the old dues reduces the arrears
+    const kind = base && (m < base.month || (m === base.month && base.includes)) ? 'Arrears' : 'Tuition';
+    // the same row imported again replaces the old entry, so it is not counted twice
+    put('fees', {id:'imp_' + encodeURIComponent([s.roll, m, num(paid), date].join('_')), roll:s.roll, kind, month:m, amount:String(num(paid)), date:date || today(), method:'Cash'});
+  }
+
+  return [h2('Import Fees from Excel'),
+    card(p('Use your own Excel file, or download a sheet that already has your students, type the amounts and upload it.'), button('Download fee sheet', sample, 'gray'), el('div', {}, file), match, out)];
+}
+
 // ================= Designs for DMC, certificates and ID cards =================
 const THEMES = {'Navy & Gold':['#14254a','#d99e00'], 'Green & Gold':['#14532d','#c99700'], 'Maroon & Gold':['#7f1d1d','#c99700'],
   'Purple & Silver':['#4c1d95','#8b95a7'], 'Teal & Orange':['#0f5e63','#e8760c'], 'Royal Blue & Red':['#1d4ed8','#c81e1e'], 'Black & Gold':['#111111','#b8860b']};
@@ -1938,7 +2064,7 @@ const PAGES = [
   ['Filled Marks Sheet','marks',filledSheet],['Generate Result','marks',resultSheet],['Class Wise Report','marks',() => classResult('Class Wise Report', l => l)],['Section Wise Report','marks',() => classResult('Section Wise Report', l => l)],
   ['Exam Summary','marks',analysis],['Overall Top Ten','marks',topTen],['Position List Classwise','marks',() => classResult('Position List Classwise', l => l.filter(r => r.passed))],['Issue DMC','marks',() => dmc()],['Issue Combine DMC','marks',combineDmc],['Report Card','marks',reportCard],
   '4. Fee Corner',
-  ['Fee Structure','fees',R('feecats')],['Fee Amount Setting','fees',vouchers],['Fee Amount List','fees',feeAmounts],['Fee Increase Classwise','students',feeIncrease,'students'],
+  ['Import Fees from Excel','fees',importFees,'fees'],['Fee Structure','fees',R('feecats')],['Fee Amount Setting','fees',vouchers],['Fee Amount List','fees',feeAmounts],['Fee Increase Classwise','students',feeIncrease,'students'],
   ['Generate Overall Fee','charges',() => generatePage(false),'charges'],['Generate Single Fee','charges',() => generatePage(true),'charges'],['Fee Receipts','fees',R('fees')],['Fee Submission','fees',addOnly('fees'),'fees'],
   ['Fee Management','fees',R('fees')],['Class Wise Fee Diary','fees',classDiary],['Reverse Generated Fee','charges',reverseFee,'charges'],
   '5. Accounts',
