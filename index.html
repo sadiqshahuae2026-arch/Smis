@@ -26,6 +26,7 @@ main{flex:1;padding:18px;min-width:0}
 .stats b{display:block;font-size:26px;color:#1d4ed8}
 input,select,textarea{padding:9px;border:1px solid #cbd5e1;border-radius:6px;font:14px Arial;margin:4px;max-width:100%}
 .btn{background:#1d4ed8;color:#fff;border:0;border-radius:6px;padding:9px 14px;margin:4px;cursor:pointer;box-shadow:0 3px 0 #0004}
+.btn.send{display:inline-block;text-decoration:none;font-size:13px}.btn.wa{background:#15803d}
 .btn:active{transform:translateY(2px)}
 .btn.gray{background:#64748b}.btn.red{background:#b91c1c}
 .link{background:none;border:0;color:#1d4ed8;text-decoration:underline;cursor:pointer;margin-top:10px}
@@ -218,10 +219,14 @@ function log(action, k, item){
 }
 function put(k, item){ const {id, ...data} = item; store.collection(k).doc(id).set(data).then(() => log('saved', k, item)).catch(fail); }
 const drop = (k, id) => { const item = db[k].find(x => x.id === id) || {id}; store.collection(k).doc(id).delete().then(() => log('deleted', k, item)).catch(fail); };
-const whatsapp = (phone, text) => {
+const whatsapp = (phone, text, onSend = () => {}) => {
   let n = String(phone || '').replace(/\D/g, '');
-  if (n.startsWith('00')) n = n.slice(2); else if (n.startsWith('0')) n = '92' + n.slice(1);
-  return n ? el('a', {href:'https://wa.me/' + n + '?text=' + encodeURIComponent(text), target:'_blank', rel:'noopener', className:'noprint', textContent:'WhatsApp'}) : '-';
+  if (n.startsWith('00')) n = n.slice(2); else if (n.startsWith('0')) n = '92' + n.slice(1); else if (/^3\d{9}$/.test(n)) n = '92' + n;
+  if (!n) return '-';
+  const link = (label, href, how) => el('a', {href, textContent:label, className:'btn send ' + how, onclick:() => onSend(label), ...(how === 'wa' ? {target:'_blank', rel:'noopener'} : {})});
+  const links = [link('WhatsApp', 'https://wa.me/' + n + '?text=' + encodeURIComponent(text), 'wa'), link('SMS', 'sms:+' + n + '?body=' + encodeURIComponent(text), 'sms')];
+  if (school().channel === 'SMS') links.reverse();
+  return el('span', {className:'noprint'}, ...links);
 };
 const netPay = x => num(x.basic) + num(x.allowance) + num(x.overtime) - num(x.deduction) - num(x.advance);
 const num = v => Number(v) || 0;
@@ -1304,10 +1309,18 @@ function fillTemplate(text, s, extra = {}){
 }
 const channel = () => school().channel || 'WhatsApp';
 function sendLink(s, text, kind){
-  if (!s.phone) return '-';
-  const a = channel() === 'SMS' ? el('a', {href:'sms:' + s.phone.replace(/[^\d+]/g, '') + '?body=' + encodeURIComponent(text), textContent:'SMS'}) : whatsapp(s.phone, text);
-  a.onclick = () => { if (canWrite('messages')) put('messages', {id:newId('messages'), time:new Date().toISOString(), name:s.name, phone:s.phone, kind, text}); };
-  return a;
+  return whatsapp(s.phone, text, how => { if (canWrite('messages')) put('messages', {id:newId('messages'), time:new Date().toISOString(), name:s.name, phone:s.phone, kind:kind + ' (' + how + ')', text}); });
+}
+// opens the next unsent parent each time it is tapped
+function sendQueue(table2){
+  const next = how => () => {
+    const link = [...table2.querySelectorAll('a.' + how)].find(a => !a.dataset.done);
+    if (!link) return alert('Everyone in this list has been opened.');
+    link.dataset.done = '1';
+    link.textContent += ' ✓';
+    link.click();
+  };
+  return el('div', {className:'noprint'}, button('Send next by WhatsApp', next('wa')), button('Send next by SMS', next('sms'), 'gray'));
 }
 function messagePage(kind){
   return () => {
@@ -1320,10 +1333,11 @@ function messagePage(kind){
       let rows = active().filter(s => inClass(s, c.value)).map(s => ({s, extra:{}}));
       if (kind === 'Dues') rows = rows.map(x => { const b = balance(x.s, today().slice(0, 7)); return {s:x.s, due:b.current + b.arrears, extra:{amount:money(b.current + b.arrears)}}; }).filter(x => x.due > 0);
       if (kind === 'Absentee') rows = rows.filter(x => db.attendance.some(a => a.roll === x.s.roll && a.date === today() && a.status === 'Absent'));
-      list.replaceChildren(p(rows.length + ' parent(s). Tap each link to send by ' + channel() + '.'), table(['Name','Class','Phone','Send'], rows.map(({s, extra}) => [s.name, classOf(s), s.phone || '', sendLink(s, fillTemplate(text.value, s, extra), kind)])));
+      const people = table(['Name','Class','Phone','Send'], rows.map(({s, extra}) => [s.name, classOf(s), s.phone || '', sendLink(s, fillTemplate(text.value, s, extra), kind)]));
+      list.replaceChildren(p(rows.length + ' parent(s). Your WhatsApp or SMS app opens with the message ready; press Send there.'), sendQueue(people), people);
     }
     pick.onchange = () => { if (pick.value){ text.value = pick.value; draw(); } };
-    c.onchange = draw; text.onchange = draw; refresh = draw; draw();
+    c.onchange = draw; text.onchange = draw; draw();
     return [h2(kind + ' Messages'), card(pick, text, c, list)];
   };
 }
