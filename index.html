@@ -1406,6 +1406,104 @@ const kindPage = kind => () => certificates(kind);
 const idPage = staff => () => idCards(staff);
 const addOnly = key => () => register(key).slice(0, 2);
 
+// ================= Import from Excel =================
+const HEADERS = {
+  roll:['admissionno','admno','admissionnumber','admission','regno','registrationno','gr','grno','studentid','id','roll'],
+  name:['name','studentname','student','nameofstudent'],
+  father:['father','fathername','fathersname','guardian','guardianname','fname'],
+  cls:['class','cls','classname','grade','currentclass'],
+  section:['section','sec'], rollNo:['rollno','rollnumber','classrollno'], gender:['gender','sex'],
+  dob:['dob','dateofbirth','birthdate'], bform:['bform','bformno','cnic'],
+  phone:['phone','phoneno','mobile','mobileno','contact','contactno','fatherphone','guardianphone','cell'],
+  address:['address','homeaddress'], admitted:['admissiondate','dateofadmission','doa'],
+  fee:['fee','monthlyfee','tuitionfee','fees'], discount:['discount','monthlydiscount','concession']
+};
+const clean = h => String(h ?? '').toLowerCase().replace(/[^a-z]/g, '');
+function toDate(v){
+  const t = String(v || '').trim();
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/), y, mo, d;
+  if (m) [, y, mo, d] = m;
+  else if ((m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/))) [, d, mo, y] = m;   // day/month/year
+  else return '';
+  return num(mo) >= 1 && num(mo) <= 12 && num(d) >= 1 && num(d) <= 31 ? y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0') : '';
+}
+function readSheet(rows){
+  const find = row => {
+    const cols = {};
+    const cells = row.map(clean);
+    Object.entries(HEADERS).forEach(([f, list]) => {
+      for (const alias of list){ const i = cells.indexOf(alias); if (i >= 0 && !Object.values(cols).includes(i)){ cols[f] = i; break; } }
+    });
+    return cols;
+  };
+  const start = rows.slice(0, 15).findIndex(r => find(r).name !== undefined);
+  if (start < 0) return {error:'No "Name" column heading was found in the Excel file.'};
+  const cols = find(rows[start]);
+  // a "Roll No" column is used as the admission number when there is no other one
+  if (cols.roll === undefined && cols.rollNo !== undefined) cols.roll = cols.rollNo;
+  const key = s => [s.name, s.father, s.cls].join('|').toLowerCase();
+  const usedRolls = new Set(db.students.map(s => s.roll)), usedPeople = new Set(db.students.map(key));
+  let next = Math.max(0, ...db.students.map(s => num(s.roll)));
+  const list = [], skipped = [];
+  rows.slice(start + 1).forEach((r, i) => {
+    if (!r.some(v => String(v ?? '').trim())) return;
+    const s = {};
+    Object.entries(cols).forEach(([f, c]) => { const v = String(r[c] ?? '').trim(); if (v) s[f] = v; });
+    const line = start + i + 2;
+    if (!s.name || !s.cls) return skipped.push([line, s.name || '', 'Name or Class is empty']);
+    if (usedPeople.has(key(s))) return skipped.push([line, s.name, 'Already added']);
+    if (cols.roll !== undefined && cols.roll !== cols.rollNo && s.roll && usedRolls.has(s.roll)) return skipped.push([line, s.name, 'Admission No already used']);
+    if (!s.roll || usedRolls.has(s.roll)){ do next++; while (usedRolls.has(String(next))); s.roll = String(next); }
+    if (s.phone && /^3\d{9}$/.test(s.phone)) s.phone = '0' + s.phone;
+    ['dob','admitted'].forEach(f => { if (s[f]) s[f] = toDate(s[f]); });
+    ['fee','discount'].forEach(f => { if (s[f]) s[f] = s[f].replace(/[^\d.]/g, ''); });
+    if (s.gender) s.gender = /^(f|g)/i.test(s.gender) ? 'Female' : 'Male';
+    usedRolls.add(s.roll); usedPeople.add(key(s));
+    list.push({father:'', ...s, status:'Active'});
+  });
+  return {cols:Object.keys(cols), list, skipped};
+}
+function loadExcelReader(){
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((resolve, reject) => document.head.append(el('script', {src:'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', onload:resolve, onerror:() => reject(new Error('Check your internet and try again.'))})));
+}
+function importPage(){
+  refresh = () => {};
+  const file = el('input', {type:'file', accept:'.xlsx,.xls,.csv'});
+  const out = el('div');
+  file.onchange = async () => {
+    try {
+      out.replaceChildren(p('Reading the file...'));
+      await loadExcelReader();
+      const book = XLSX.read(await file.files[0].arrayBuffer(), {type:'array', cellDates:true});
+      const rows = book.SheetNames.map(n => XLSX.utils.sheet_to_json(book.Sheets[n], {header:1, raw:false, dateNF:'yyyy-mm-dd', defval:''}));
+      showPreview(rows);
+    } catch (e) { out.replaceChildren(p('Could not read this file: ' + e.message)); }
+  };
+  function showPreview(sheets){
+    const results2 = sheets.map(readSheet).filter(r => !r.error);
+    if (!results2.length) return out.replaceChildren(p('No "Name" column heading was found. Put headings such as Name, Father Name, Class in the first row.'));
+    // several sheets: merge and remove repeats
+    const seen = new Set(), rollSeen = new Set(db.students.map(s => s.roll));
+    let next = Math.max(0, ...db.students.map(s => num(s.roll)), ...results2.flatMap(r => r.list.map(s => num(s.roll))));
+    const list = results2.flatMap(r => r.list).filter(s => { const k = [s.name, s.father, s.cls].join('|').toLowerCase(); return !seen.has(k) && seen.add(k); });
+    list.forEach(s => { if (rollSeen.has(s.roll)) s.roll = String(++next); rollSeen.add(s.roll); });
+    const skipped = results2.flatMap(r => r.skipped);
+    const found = [...new Set(results2.flatMap(r => r.cols))];
+    const addAll = button('Add all ' + list.length + ' students', () => {
+      addAll.disabled = true;
+      list.forEach(s => put('students', {...s, id:newId('students')}));
+      out.replaceChildren(h3(list.length + ' students are being added. Open Students Management to check them.'));
+    });
+    out.replaceChildren(p('Columns recognised: ' + found.map(f => MODULES.students.fields.find(x => x[0] === f)?.[1].replace('*', '') || f).join(', ')),
+      h3(list.length + ' ready to add, ' + skipped.length + ' skipped'), ...(list.length ? [addAll] : []),
+      table(['Adm No','Name','Father','Class','Section','Phone','Fee'], list.slice(0, 20).map(s => [s.roll, s.name, s.father, s.cls, s.section || '', s.phone || '', s.fee || ''])),
+      p(list.length > 20 ? 'Showing the first 20 only.' : ''),
+      ...(skipped.length ? [h3('Skipped rows'), table(['Excel row','Name','Reason'], skipped.slice(0, 50))] : []));
+  }
+  return [h2('Import Students from Excel'), card(p('Choose your Excel file (.xlsx, .xls or .csv). Nothing is saved until you check the preview and tap Add.'), file, out)];
+}
+
 // ================= Menu: [name, data needed, view, needs write] =================
 const R = key => () => register(key);
 const PAGES = [
@@ -1418,7 +1516,7 @@ const PAGES = [
   ['DMC Setting','settings',optionPage('DMC Setting', [['dmcPhoto','Show photo',['Yes','No']],['dmcPosition','Show position',['Yes','No']],['dmcNote','Footer note']]),'settings'],
   ['ID Card Setting','settings',optionPage('ID Card Setting', [['idValid','Valid until'],['idNote','Footer text']]),'settings'],
   '2. Students',
-  ['Add New Student','students',addStudent,'students'],['Students Management','students',pre => register('students', pre)],['Students Detail List','students',studentLists],['No. of Students per Class','students',perClass],
+  ['Add New Student','students',addStudent,'students'],['Import from Excel','students',importPage,'students'],['Students Management','students',pre => register('students', pre)],['Students Detail List','students',studentLists],['No. of Students per Class','students',perClass],
   ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Delete Student','settings',deleteStudent,'students'],['Student Reports','students',reports],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
   '3. Examination',
   ['Add Exam Group','settings',R('examgroups'),'settings'],['Combine Exam Groups','settings',addOnly('combined'),'settings'],['View Combine Groups','settings',R('combined')],['Grade Setting','settings',R('grades'),'settings'],
