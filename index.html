@@ -272,6 +272,7 @@ header{background:#0d3b7a}nav{background:#0d3b7a}nav button.on,nav button:hover{
 .fmain{display:flex;flex-direction:column}.fmain>.fline:last-child{margin-top:auto}.fstub .fline{font-size:9px}
 .fhead small.ftitle{font-size:11px;font-weight:700}.fstub .fhead small.ftitle{font-size:9.5px}
 @media print{.sheet4{max-width:none;margin:0;gap:2.5mm;overflow:visible;break-after:page}.sheet4:last-child{break-after:auto}.fv{min-width:0}main:has(.fv) .printhead,main:has(.fv) h2,main:has(.fv) .card{display:none}main:has(.fv){padding:0}.fv{line-height:1.15}.fmain,.fstub{padding-top:3px;padding-bottom:3px}.fhead img{width:28px;height:28px}.fstub .fhead img{width:22px;height:22px}.fphoto{width:30px;height:36px}.fmeta{margin:1px 0}.fbox{padding:1px 6px;gap:0 14px}.fmoney{margin:2px 0}.fmoney table td{padding:0 5px}.fline{min-height:0}.fline b{min-height:11px}.fstub .fline{margin-top:0}}
+.picker{max-height:230px;overflow-y:auto;border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;margin:6px 0}.picker label{display:block;padding:5px 0;border-bottom:1px solid #eef2f7;font-size:14px}.picker input{width:18px;height:18px;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -650,7 +651,7 @@ function receiptSlip(f){
 }
 function receipt(f){
   refresh = () => {};
-  const copies = el('select', {className:'noprint', onchange:() => draw()}, ...options(['4','2','1']));
+  const copies = el('select', {className:'noprint', onchange:() => draw()}, ...options(['1','2','4']));
   const out = el('div');
   const draw = () => out.replaceChildren(...fourUp(Array.from({length:Number(copies.value)}, () => receiptSlip(f))));
   draw();
@@ -725,16 +726,30 @@ function balance(s, month){
   });
   return {current, arrears};
 }
+const chosenStudents = new Set(); // ticked on the voucher page, in the order ticked
 function vouchers(){
-  const cls = el('select', {className:'noprint', onchange:() => draw()}, ...options(['All classes', ...classes()], 'Select class'));
+  const cls = el('select', {className:'noprint', onchange:() => { list(); draw(); }}, ...options(['All classes', ...classes()], 'Select class'));
   const month = el('input', {type:'month', className:'noprint', value:today().slice(0, 7), onchange:() => draw()});
-  const out = el('div');
-  function draw(){
-    if (!month.value) return out.replaceChildren(p('Choose the month.'));
-    const list = active().filter(s => cls.value === 'All classes' || classOf(s) === cls.value).map(s => ({s, ...balance(s, month.value)})).filter(x => x.current + x.arrears > 0);
-    out.replaceChildren(...(list.length ? fourUp(list.map(({s, current, arrears}) => feeVoucher({s, roll:s.roll, month:month.value, no:voucherNo(s.roll, month.value), arrears, fine:0, fee:current})))
-      : [p('Choose a class. Only students with fee due are shown.')]));
+  const search = el('input', {type:'search', placeholder:'Search name, father or admission no...', oninput:() => list()});
+  const names2 = el('div', {className:'picker'}), count = el('b'), out = el('div');
+  function list(){
+    const q = search.value.trim().toLowerCase();
+    const found = active().filter(s => (!cls.value || cls.value === 'All classes' || classOf(s) === cls.value) && (!q || [s.name, s.father, s.roll].join(' ').toLowerCase().includes(q)));
+    names2.replaceChildren(...(q || (cls.value && cls.value !== 'All classes') ? found.slice(0, 60).map(s => el('label', {},
+      el('input', {type:'checkbox', checked:chosenStudents.has(s.id), onchange:e => { e.target.checked ? chosenStudents.add(s.id) : chosenStudents.delete(s.id); draw(); }}),
+      ' ' + s.name + ' s/o ' + (s.father || '-') + ' | ' + classOf(s) + ' | ' + s.roll)) : [p('Choose a class or type a name to see students.')]));
   }
+  function draw(){
+    count.textContent = chosenStudents.size ? chosenStudents.size + ' student(s) chosen' : 'No student chosen: the whole class with fees due is shown';
+    if (!month.value) return out.replaceChildren(p('Choose the month.'));
+    const picked = [...chosenStudents].map(id => active().find(s => s.id === id)).filter(Boolean);
+    const rows = (picked.length ? picked : active().filter(s => cls.value === 'All classes' || classOf(s) === cls.value))
+      .map(s => ({s, ...balance(s, month.value)})).filter(x => picked.length || x.current + x.arrears > 0);
+    out.replaceChildren(...(rows.length ? fourUp(rows.map(({s, current, arrears}) => feeVoucher({s, roll:s.roll, month:month.value, no:voucherNo(s.roll, month.value), arrears, fine:0, fee:current})))
+      : [p('Tick the students you want, or choose a class.')]));
+  }
+  refresh = draw;
+  list();
   draw();
   const classFee = el('input', {type:'number', min:0, placeholder:'Monthly fee'});
   const setFee = () => {
@@ -742,7 +757,7 @@ function vouchers(){
     if (!list.length || classFee.value === '') return alert('Choose a class and type the fee.');
     if (confirm('Set monthly fee ' + classFee.value + ' for ' + list.length + ' student(s) of ' + cls.value + '?')){ list.forEach(s => put('students', {...s, fee:classFee.value})); draw(); }
   };
-  return [h2('Fee Vouchers'), card(cls, month, printButton(), ...(canWrite('students') ? [el('div', {className:'noprint'}, el('b', {textContent:'Class fee setup: '}), classFee, button('Apply to class', setFee))] : [])), out];
+  return [h2('Fee Vouchers'), card(cls, month, search, names2, el('div', {}, count, ' ', button('Clear chosen', () => { chosenStudents.clear(); list(); draw(); }, 'gray')), printButton(), ...(canWrite('students') ? [el('div', {className:'noprint'}, el('b', {textContent:'Class fee setup: '}), classFee, button('Apply to class', setFee))] : [])), out];
 }
 function cashbook(){
   const month = el('input', {type:'month', value:today().slice(0, 7), onchange:() => draw()});
