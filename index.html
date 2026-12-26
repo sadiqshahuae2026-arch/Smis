@@ -342,6 +342,10 @@ nav summary:hover{background:#2c2c2f}
 form.noprint.labelled{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;padding:16px;align-items:end}
 form.labelled>label{display:flex;flex-direction:column;gap:4px;width:100%;font-size:13px;font-weight:700}
 form.labelled input,form.labelled select{width:100%;box-sizing:border-box;margin:0;font-weight:400}
+.radiorow{display:flex;align-items:center;gap:12px;font-size:13px}
+.radios{display:flex;gap:18px}.radios label{display:flex!important;flex-direction:row!important;align-items:center;gap:6px;width:auto!important}
+.radios input{width:22px!important;height:22px;margin:0;accent-color:#1677ff}
+form.noprint label .photobox{margin:0 0 4px}
 </style>
 </head>
 <body>
@@ -524,8 +528,8 @@ const MODULES = {
     ['gender','Gender','select',['Male','Female']],['dob','Date of Birth','date'],['bform','B-Form No'],['phone','Guardian Phone','tel'],['address','Address'],['previous','Previous School'],
     ['admitted','Admission Date','date'],['fee','Monthly Fee','number'],['discount','Monthly Discount','number'],['route','Transport Route'],['feeStatus','Fee Status'],['cnic','CNIC'],['bloodGroup','Blood Group'],['level','Study Level'],['admStatus','Admission Status'],['photo','Photo','photo'],['status','Status','select',['Active','Left','Struck Off','Transferred','Graduated']],['notes','Notes']]},
   enquiries: {title:'Admissions', fields:[['date','Enquiry Date*','date'],['name','Child Name*'],['father','Father Name*'],['phone','Phone*','tel'],['cls','Class Wanted*'],['test','Test / Interview Result'],['score','Test Score','number'],['documents','Documents','select',['Pending','Complete']],['status','Status','select',['New','Follow-up','Test Passed','Admitted','Rejected']],['notes','Notes']]},
-  staff: {title:'Staff', heading:'Employee', labelled:true, show:['name','post','department','phone','salary','status'], fields:[['name','Employee Name*'],['gender','Gender','select',['Male','Female']],['address','Address'],['regNo','Username / Reg No'],
-    ['assignClass','Assign Class'],['department','Department'],['post','Position / Role*'],['bloodGroup','Blood Group','select',['','A+','A-','B+','B-','AB+','AB-','O+','O-']],['dob','Date of Birth','date'],['joined','Joining Date','date'],
+  staff: {title:'Staff', heading:'Employee', labelled:true, show:['name','post','department','phone','salary','status'], fields:[['name','Employee Name*'],['gender','Gender','radio',['Male','Female']],['address','Address'],['regNo','Username / Reg No'],
+    ['assignClass','Assign Class','select',() => choicesFor('assignClass', classes())],['department','Department','select',() => choicesFor('department', [...names('departments'), 'Pre-Primary','Primary','Middle','High','Office','Support'])],['post','Position / Role*','select',() => choicesFor('post', [...names('positions'), 'Principal','Vice Principal','Teacher','Accountant','Clerk','Librarian','Driver','Guard','Peon'])],['bloodGroup','Blood Group','select',['','A+','A-','B+','B-','AB+','AB-','O+','O-']],['dob','Date of Birth','date'],['joined','Joining Date','date'],
     ['father','Father Name'],['experience','Experience'],['qualification','Qualification'],['cnic','CNIC'],['phone','Cell','tel'],['email','Email','email'],['salaryType','Salary Type'],['salary','Monthly Salary','number'],['subjects','Subjects'],
     ['status','Status','select',['Active','Left']],['photo','Employee Image','photo']]},
   fees: {title:'Fees', fields:[['roll','Student*','student'],['kind','Fee Type','select',() => feeKinds()],['month','Month*','month'],['amount','Amount Paid*','number'],['date','Payment Date*','date'],['method','Method','select',['Cash','Bank','Online']]]},
@@ -547,6 +551,14 @@ const MODULES = {
   notices: {title:'Notices', fields:[['date','Date*','date'],['name','Heading*'],['detail','Message*']]}
 };
 
+// drop-down choices: a blank first entry, the standard ones, and anything already saved for an employee
+const choicesFor = (field, list) => ['', ...new Set([...list, ...db.staff.map(x => x[field])].filter(Boolean))];
+// round buttons that behave like one input
+function radios(name, choices){
+  const box = el('div', {className:'radios'}, ...choices.map(c => el('label', {}, el('input', {type:'radio', name, value:c}), c)));
+  Object.defineProperty(box, 'value', {get:() => box.querySelector('input:checked')?.value || '', set:v => box.querySelectorAll('input').forEach(i => i.checked = i.value === v)});
+  return box;
+}
 function register(key, prefill){
   const {title, list:listName, coll = key} = MODULES[key];
   const fields = MODULES[key].fields.map(([f, l, t, c]) => [f, l, t, typeof c === 'function' ? c() : c]);
@@ -558,7 +570,7 @@ function register(key, prefill){
   let editing = null;
   const inputs = {};
   const form = el('form', {className:'noprint'});
-  const blank = () => fields.forEach(([f,, type, choices]) => inputs[f].value = type === 'date' && ['date','admitted','issued'].includes(f) ? today() : type === 'month' && key === 'fees' ? today().slice(0, 7) : type === 'select' ? choices[0] : '');
+  const blank = () => fields.forEach(([f,, type, choices]) => inputs[f].value = type === 'date' && ['date','admitted','issued'].includes(f) ? today() : type === 'month' && key === 'fees' ? today().slice(0, 7) : type === 'select' || type === 'radio' ? choices[0] : '');
   fields.forEach(([f, label, type = 'text', choices]) => {
     const required = label.endsWith('*'), hint = label.replace('*', '');
     let input;
@@ -566,7 +578,8 @@ function register(key, prefill){
     else if (type === 'staff') input = el('select', {}, ...options([...new Set(db.staff.map(x => x.name))], 'Select staff'));
     else if (type === 'photo') input = el('input', {type:'hidden'});
     else if (type === 'item') input = el('select', {}, ...options(db.inventory.map(i => i.item), 'Select item'));
-    else if (type === 'select') input = el('select', {}, ...options(choices));
+    else if (type === 'radio') input = radios(key + '-' + f, choices);
+    else if (type === 'select') input = el('select', {}, ...choices.map(c => el('option', {value:c, textContent:c || 'Select'})));
     else input = el('input', {type, placeholder:hint, ...(type === 'number' ? {min:0, step:'any'} : {})});
     input.required = required;
     const from = {assignClass:'classes', cls:'classes', section:'sections', subject:'subjects', exam:'examgroups', post:'positions', department:'departments', salaryType:'salarytypes', room:'dsdata'}[f];
@@ -577,13 +590,15 @@ function register(key, prefill){
     }
     input.title = hint;
     inputs[f] = input;
-    form.append(type === 'photo' ? photoPicker(input) : labelled ? el('label', {}, label.replace('*', ' *'), input) : ['date','month','select'].includes(type) ? el('label', {}, hint + ' ', input) : input);
+    form.append(type === 'photo' ? photoPicker(input) : type === 'radio' ? el('div', {className:'radiorow'}, el('b', {textContent:label.replace('*', '')}), input) : labelled ? el('label', {}, label.replace('*', ' *'), input) : ['date','month','select'].includes(type) ? el('label', {}, hint + ' ', input) : input);
   });
   if (inputs.assignClass){ inputs.assignClass.setAttribute('list', 'dl-assign'); form.append(el('datalist', {id:'dl-assign'}, ...options(classes()))); }
   if (labelled) form.className += ' labelled';
   blank();
-  const clear = () => { editing = null; blank(); };
-  form.append(el('button', {className:'btn', textContent:'Save'}), button('Clear', clear, 'gray'));
+  const preview = () => inputs.photo?.dispatchEvent(new Event('preview'));
+  const clear = () => { editing = null; blank(); preview(); saveButton.textContent = 'Save'; };
+  const saveButton = el('button', {className:'btn', textContent:'Save'});
+  form.append(saveButton, button('Clear', clear, 'gray'));
 
   form.onsubmit = e => {
     e.preventDefault();
@@ -625,7 +640,7 @@ function register(key, prefill){
       if (key === 'payroll') actions.append(el('b', {textContent:'Net ' + money(netPay(item)) + ' '}), button('Payslip', () => payslip(item)));
       if (key === 'inventory' && num(item.qty) <= num(item.min)) actions.append(el('b', {textContent:'LOW STOCK ', style:'color:#b91c1c'}));
       if (canWrite(coll)) actions.append(
-        button('Edit', () => { editing = item; fields.forEach(([f,, type, choices]) => inputs[f].value = item[f] || (type === 'select' ? choices[0] : '')); scrollTo(0, 0); }),
+        button('Edit', () => { editing = item; fields.forEach(([f,, type, choices]) => inputs[f].value = item[f] || (type === 'select' || type === 'radio' ? choices[0] : '')); preview(); saveButton.textContent = 'Update'; scrollTo(0, 0); }),
         button('Delete', () => remove(coll, item), 'red'));
       return [...cells, actions];
     });
@@ -662,17 +677,21 @@ function promotion(){
 // ---------- Photo, import, payslip ----------
 function photoPicker(hidden){
   const file = el('input', {type:'file', accept:'image/*'});
+  const box = el('div', {className:'photobox'}, 'Photo');
+  const showPhoto = () => { box.replaceChildren(hidden.value.startsWith('data:image/') ? el('img', {src:hidden.value, alt:'Photo'}) : 'Photo'); if (!hidden.value) file.value = ''; };
+  hidden.addEventListener('preview', showPhoto);
   file.onchange = () => {
     const img = new Image();
     img.onload = () => {
       const scale = 240 / Math.max(img.width, img.height), c = el('canvas', {width:img.width * scale, height:img.height * scale});
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       hidden.value = c.toDataURL('image/jpeg', 0.7);
+      showPhoto();
       URL.revokeObjectURL(img.src);
     };
     img.src = URL.createObjectURL(file.files[0]);
   };
-  return el('label', {}, 'Photo (with consent)', file, hidden);
+  return el('label', {}, 'Photo (with consent)', box, file, hidden);
 }
 function parseCsv(text){
   const rows = [[]];
