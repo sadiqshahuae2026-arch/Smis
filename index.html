@@ -270,6 +270,7 @@ header{background:#0d3b7a}nav{background:#0d3b7a}nav button.on,nav button:hover{
 .ftotals{flex:1;display:flex;flex-direction:column;justify-content:space-between}
 .fstub .fline{margin-top:1.5px}
 .fmain{display:flex;flex-direction:column}.fmain>.fline:last-child{margin-top:auto}.fstub .fline{font-size:9px}
+.fhead small.ftitle{font-size:11px;font-weight:700}.fstub .fhead small.ftitle{font-size:9.5px}
 @media print{.sheet4{max-width:none;margin:0;gap:2.5mm;overflow:visible;break-after:page}.sheet4:last-child{break-after:auto}.fv{min-width:0}main:has(.fv) .printhead,main:has(.fv) h2,main:has(.fv) .card{display:none}main:has(.fv){padding:0}.fv{line-height:1.15}.fmain,.fstub{padding-top:3px;padding-bottom:3px}.fhead img{width:28px;height:28px}.fstub .fhead img{width:22px;height:22px}.fphoto{width:30px;height:36px}.fmeta{margin:1px 0}.fbox{padding:1px 6px;gap:0 14px}.fmoney{margin:2px 0}.fmoney table td{padding:0 5px}.fline{min-height:0}.fline b{min-height:11px}.fstub .fline{margin-top:0}}
 </style>
 </head>
@@ -616,13 +617,13 @@ function feeVoucher({s, roll, month, no, arrears, fine, fee, feeLabel = 'Monthly
   const st = school(), total = num(arrears) + num(fine) + num(fee);
   const due = longDate(month + '-' + String(Math.min(28, num(st.dueDay) || 10)).padStart(2, '0'));
   const field = (a, b) => el('div', {className:'fline'}, el('span', {textContent:a + ':'}), el('b', {textContent:b === 0 ? '0' : b || ''}));
-  const head = () => el('div', {className:'fhead'}, el('img', {src:LOGO, alt:''}), el('div', {}, el('b', {textContent:st.name}),
+  const head = title => el('div', {className:'fhead'}, el('img', {src:LOGO, alt:''}), el('div', {}, el('b', {textContent:st.name}),
     el('small', {textContent:[st.regNo ? 'Reg No: ' + st.regNo : '', st.phone ? 'Ph: ' + st.phone : ''].filter(Boolean).join('  |  ')}),
-    el('small', {textContent:'FEE RECEIPT'})));
+    el('small', {className:'ftitle', textContent:title})));
   const name = s?.name, father = s?.father, cls = s ? s.cls + (s.section ? ' ' + s.section : '') : '';
   return el('div', {className:'fv'},
     el('div', {className:'fmain'},
-      el('div', {className:'ftop'}, head(), ...(s?.photo?.startsWith('data:image/') ? [el('img', {className:'fphoto', src:s.photo, alt:''})] : [el('div', {className:'fphoto'})])),
+      el('div', {className:'ftop'}, head('FEE CARD'), ...(s?.photo?.startsWith('data:image/') ? [el('img', {className:'fphoto', src:s.photo, alt:''})] : [el('div', {className:'fphoto'})])),
       el('div', {className:'fmeta'}, field('Fee Month', monthName(month)), field('Due Date', due), field('Voucher No', no)),
       el('div', {className:'fbox'}, field("Student's Name", name), field('Class', cls), field("Father's Name", father), field('Roll/ID No', s?.rollNo), field('Adm No', roll)),
       el('div', {className:'fmoney'},
@@ -630,7 +631,7 @@ function feeVoucher({s, roll, month, no, arrears, fine, fee, feeLabel = 'Monthly
           .map(([a, b]) => el('tr', {}, el('td', {textContent:a}), el('td', {textContent:String(b)}))))),
         el('div', {className:'ftotals'}, field('Total Amount', total), field('Paid', paid), field('Con', ''), field('Dues', dues))),
       field('Accountant Sign', '')),
-    el('div', {className:'fstub'}, head(),
+    el('div', {className:'fstub'}, head('FEE RECEIPT'),
       field('Voucher No', no), field('Due Date', due), field("Student's Name", name), field("Father's Name", father), field('Class', cls), field('Roll/ID No', s?.rollNo),
       field('Adm No', roll), field('Issue Date', longDate(today())), field('Fee Month', monthName(month)), field('Total Amount', total), field('Paid', paid), field('Con', ''),
       field('Dues', dues), field('Accountant Sign', '')));
