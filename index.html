@@ -1864,8 +1864,8 @@ function toMonth(v, year){
 }
 function importFees(){
   refresh = () => {};
-  const FIELDS = [['roll','Admission No',HEADERS.roll],['name','Student Name',HEADERS.name],['father','Father Name',HEADERS.father],['cls','Class',HEADERS.cls],
-    ...(canWrite('students') ? [['fee','Monthly Fee',HEADERS.fee]] : []),
+  const FIELDS = [['roll','Admission No',HEADERS.roll],['name','Student Name',HEADERS.name],['father','Father Name',HEADERS.father],['cls','Class / Section',[...HEADERS.cls,'section']],['rollNo','Roll No / ID',['idroll','rollno','rollnumber']],
+    ...(canWrite('students') ? [['fee','Monthly Fee (what the student pays)',[...HEADERS.fee,'actualamount','actualfee']],['classFee','Class Fee',['classfee']]] : []),
     ...(canWrite('charges') ? [['arrears','Arrears (old dues)',HEADERS.arrears]] : []),
     ['paid','Paid Amount',['paidamount','paid','amountpaid','received','receivedamount','feepaid','feereceived','amount']],
     ['date','Payment Date',['paymentdate','paiddate','date','receiptdate']], ['month','Month',['month','feemonth','formonth']]];
@@ -1873,6 +1873,8 @@ function importFees(){
   const month = el('input', {type:'month', value:today().slice(0, 7)});
   const included = el('input', {type:'checkbox', checked:true});
   const match = el('div'), out = el('div');
+  const zero = el('select', {onchange:() => preview()}, el('option', {value:'free', textContent:'the student is free (Rs 0)'}), el('option', {value:'class', textContent:'use the Class Fee'}));
+  const addNew = el('input', {type:'checkbox', onchange:() => preview()});
   let sheets = {}, pick = {}, rows = [], start = 0;
 
   const sample = () => csv('fee-sheet', ['Admission No','Student Name','Father Name','Class','Monthly Fee','Arrears','Paid Amount','Payment Date','Month'],
@@ -1907,6 +1909,7 @@ function importFees(){
       return [label, sel];
     });
     match.lastChild.replaceChildren(h3('Check the columns'), p('Choose which column of your file goes to each item.'), table(['In the software','Column in your file'], lines),
+      el('label', {}, 'If the Monthly Fee is empty or 0: ', zero),
       el('label', {}, 'Month for payments without a Month column ', month),
       el('label', {}, included, ' Arrears already include this month\'s fee'));
     month.onchange = included.onchange = () => preview();
@@ -1916,29 +1919,50 @@ function importFees(){
   function read(){
     const value = (r, f) => pick[f] && pick[f].value !== '' ? String(r[Number(pick[f].value)] ?? '').trim() : '';
     const amount = v => v.replace(/[^\d.]/g, '');
-    const low = v => String(v || '').toLowerCase().replace(/\s+/g, ' ').trim();
-    const good = [], bad = [];
+    // "K.G A", "K.G-A" and "kg a" are the same; so are spaces inside names
+    const low = v => String(v || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+    const good = [], bad = [], fresh = [], taken = new Set();
+    const rolls = new Set(db.students.map(s => s.roll));
+    let next = Math.max(0, ...db.students.map(s => num(s.roll)));
     rows.slice(start + 1).forEach((r, i) => {
       const v = Object.fromEntries(FIELDS.map(([f]) => [f, value(r, f)]));
-      if (!v.roll && !v.name) return;
+      if (!v.name && (!v.roll || pick.name.value !== '')) return;
       const line = start + i + 2;
-      let found = v.roll ? db.students.filter(x => x.roll === v.roll) : [];
-      // the admission number only counts when the name agrees with it
-      if (v.name) found = found.filter(x => low(x.name) === low(v.name));
-      if (!found.length && v.name) found = db.students.filter(x => low(x.name) === low(v.name) && (!v.father || low(x.father) === low(v.father)) && (!v.cls || low(x.cls) === low(v.cls) || low(classOf(x)) === low(v.cls)));
-      if (found.length !== 1) return bad.push([line, v.name || v.roll, found.length ? 'More than one student matches' : 'Student not found']);
-      const data = {s:found[0], fee:amount(v.fee), arrears:amount(v.arrears), paid:amount(v.paid), date:toDate(v.date), month:toMonth(v.month, month.value.slice(0, 4)) || (v.month ? '' : month.value)};
-      if (num(data.paid) && !data.month) return bad.push([line, data.s.name, 'Month not understood: ' + v.month]);
+      const sameName = x => low(x.name) === low(v.name), sameFather = x => !!v.father && low(x.father) === low(v.father);
+      const sameClass = x => !!v.cls && (low(classOf(x)) === low(v.cls) || low(x.cls) === low(v.cls));
+      // try the most certain way first
+      const ways = [x => x.roll === v.roll && (!v.name || sameName(x) || sameFather(x)), x => sameName(x) && sameFather(x) && sameClass(x),
+        x => sameName(x) && sameFather(x), x => sameName(x) && sameClass(x) && !v.father];
+      let found = [];
+      for (const way of ways){ found = db.students.filter(way); if (found.length) break; }
+      let fee = amount(v.fee);
+      if (pick.fee && pick.fee.value !== '' && !num(fee)) fee = zero.value === 'class' ? amount(v.classFee || '') : '0';
+      const data = {fee, arrears:amount(v.arrears), paid:amount(v.paid), date:toDate(v.date), month:toMonth(v.month, month.value.slice(0, 4)) || (v.month ? '' : month.value)};
+      if (found.length > 1) return bad.push([line, v.name || v.roll, 'More than one student matches']);
+      if (!found.length){
+        if (!addNew.checked || !v.name || !v.cls) return bad.push([line, v.name || v.roll, 'Student not found']);
+        const parts = v.cls.match(/^(.*?)[\s-]+([A-Za-z])$/);
+        let roll = v.roll;
+        if (!roll || rolls.has(roll)){ do next++; while (rolls.has(String(next))); roll = String(next); }
+        rolls.add(roll);
+        const s = {roll, name:v.name, father:v.father, cls:parts ? parts[1] : v.cls, section:parts ? parts[2].toUpperCase() : '', rollNo:v.rollNo, status:'Active'};
+        fresh.push(s);
+        return good.push({...data, s, isNew:true});
+      }
+      if (taken.has(found[0].id)) return bad.push([line, v.name || v.roll, 'Same student appears twice in the file']);
+      taken.add(found[0].id);
+      if (num(data.paid) && !data.month) return bad.push([line, found[0].name, 'Month not understood: ' + v.month]);
       if (data.fee === '' && data.arrears === '' && !num(data.paid)) return;
-      good.push(data);
+      good.push({...data, s:found[0]});
     });
-    return {good, bad};
+    return {good, bad, fresh};
   }
 
   function preview(){
     if (pick.roll.value === '' && pick.name.value === '') return out.replaceChildren(p('Choose the column for Admission No or Student Name.'));
     if (['fee','arrears','paid'].every(f => !pick[f] || pick[f].value === '')) return out.replaceChildren(p('Choose at least one money column: Monthly Fee, Arrears or Paid Amount.'));
-    const {good, bad} = read();
+    const {good, bad, fresh} = read();
+    const free = good.filter(x => x.fee === '0').length;
     const total = f => money(good.reduce((t, x) => t + num(x[f]), 0));
     const go = button('Save fees of ' + good.length + ' row(s)', () => {
       if (!month.value) return alert('Choose the month.');
@@ -1949,14 +1973,17 @@ function importFees(){
     });
     out.replaceChildren(h3(good.length + ' matched, ' + bad.length + ' not matched'),
       p('Monthly fee: ' + total('fee') + ' | Arrears: ' + total('arrears') + ' | Payments: ' + total('paid')),
+      p('Free students (Rs 0): ' + free + ' | New students to be added: ' + fresh.length),
+      ...(canWrite('students') ? [el('label', {}, addNew, ' Also add the students not found as new students (check the Not matched list first)')] : []),
       ...(good.length ? [el('div', {}, go)] : []),
       table(['Name','Class','Monthly Fee','Arrears','Paid','Month'], good.slice(0, 20).map(x => [x.s.name, classOf(x.s), x.fee, x.arrears, x.paid, num(x.paid) ? x.month : ''])),
       p(good.length > 20 ? 'Showing the first 20 only.' : ''),
       ...(bad.length ? [h3('Not matched'), table(['Excel row','Name','Reason'], bad.slice(0, 50))] : []));
   }
 
-  function save({s, fee, arrears, paid, date, month:m}){
-    if (fee !== '' && canWrite('students')) put('students', {...db.students.find(x => x.id === s.id), fee});
+  function save({s, fee, arrears, paid, date, month:m, isNew}){
+    if (isNew) put('students', {...s, fee, id:newId('students')});
+    else if (fee !== '' && canWrite('students')) put('students', {...db.students.find(x => x.id === s.id), fee, discount:''});
     const id = 'arrears_' + encodeURIComponent(s.roll);
     let base = db.charges.find(c => c.id === id);
     if (arrears !== '' && canWrite('charges')){
