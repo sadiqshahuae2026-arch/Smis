@@ -377,7 +377,7 @@ function csv(name, heads, rows){
 const MODULES = {
   students: {title:'Students', fields:[['roll','Admission No*'],['name','Student Name*'],['father','Father Name*'],['cls','Class*'],['section','Section'],['rollNo','Roll No'],['house','House'],
     ['gender','Gender','select',['Male','Female']],['dob','Date of Birth','date'],['bform','B-Form No'],['phone','Guardian Phone','tel'],['address','Address'],['previous','Previous School'],
-    ['admitted','Admission Date','date'],['fee','Monthly Fee','number'],['discount','Monthly Discount','number'],['route','Transport Route'],['photo','Photo','photo'],['status','Status','select',['Active','Left','Struck Off','Transferred','Graduated']],['notes','Notes']]},
+    ['admitted','Admission Date','date'],['fee','Monthly Fee','number'],['discount','Monthly Discount','number'],['route','Transport Route'],['feeStatus','Fee Status'],['cnic','CNIC'],['bloodGroup','Blood Group'],['level','Study Level'],['admStatus','Admission Status'],['photo','Photo','photo'],['status','Status','select',['Active','Left','Struck Off','Transferred','Graduated']],['notes','Notes']]},
   enquiries: {title:'Admissions', fields:[['date','Enquiry Date*','date'],['name','Child Name*'],['father','Father Name*'],['phone','Phone*','tel'],['cls','Class Wanted*'],['test','Test / Interview Result'],['score','Test Score','number'],['documents','Documents','select',['Pending','Complete']],['status','Status','select',['New','Follow-up','Test Passed','Admitted','Rejected']],['notes','Notes']]},
   staff: {title:'Staff', fields:[['name','Name*'],['post','Designation*'],['department','Department'],['salaryType','Salary Type'],['phone','Phone','tel'],['qualification','Qualification'],['joined','Joining Date','date'],['salary','Monthly Salary','number'],['subjects','Classes / Subjects'],['status','Status','select',['Active','Left']],['photo','Photo','photo']]},
   fees: {title:'Fees', fields:[['roll','Student*','student'],['kind','Fee Type','select',() => feeKinds()],['month','Month*','month'],['amount','Amount Paid*','number'],['date','Payment Date*','date'],['method','Method','select',['Cash','Bank','Online']]]},
@@ -624,14 +624,17 @@ function balance(s, month){
   const kindOf = f => f.kind || 'Tuition';
   const paid = (k, kind) => sum(db.fees.filter(f => f.roll === s.roll && f.month === k && kindOf(f) === kind), 'amount');
   const charges = db.charges.filter(c => c.roll === s.roll && c.month <= month);
+  const old = charges.find(c => c.kind === 'Arrears');
+  const covered = k => { const b = db.charges.find(c => c.roll === s.roll && c.kind === 'Arrears'); return !!b && (k < b.month || (k === b.month && !!b.includes)); };
   const net = k => { const c = charges.find(x => x.month === k && x.kind === 'Tuition'); return c ? num(c.amount) : normal; };
   let from = school().feeStart;
   if (from && s.admitted && s.admitted.slice(0, 7) > from) from = s.admitted.slice(0, 7);
   const months = new Set(/^\d{4}-\d{2}$/.test(from) ? monthsBetween(from, month) : []);
   charges.forEach(c => { if (c.kind === 'Tuition' && c.month < month) months.add(c.month); });
-  let arrears = [...months].reduce((t, k) => t + Math.max(0, net(k) - paid(k, 'Tuition')), 0);
-  let current = s.admitted && s.admitted.slice(0, 7) > month ? 0 : Math.max(0, net(month) - paid(month, 'Tuition'));
-  charges.filter(c => c.kind !== 'Tuition').forEach(c => {
+  let arrears = old ? Math.max(0, num(old.amount) - sum(db.fees.filter(f => f.roll === s.roll && kindOf(f) === 'Arrears'), 'amount')) : 0;
+  arrears += [...months].filter(k => !covered(k)).reduce((t, k) => t + Math.max(0, net(k) - paid(k, 'Tuition')), 0);
+  let current = (s.admitted && s.admitted.slice(0, 7) > month) || covered(month) ? 0 : Math.max(0, net(month) - paid(month, 'Tuition'));
+  charges.filter(c => c.kind !== 'Tuition' && c.kind !== 'Arrears').forEach(c => {
     const left = Math.max(0, num(c.amount) - paid(c.month, c.kind));
     if (c.month === month) current += left; else arrears += left;
   });
@@ -1100,7 +1103,7 @@ function dashboard(){
       const row = [el('b', {textContent:c}), el('span', {}, pill('Boys ' + l.filter(s => s.gender === 'Male').length, 'gray'), pill('Girls ' + l.filter(s => s.gender === 'Female').length, 'gray'), pill('All ' + l.length, 'navy'))];
       if (att) row.push(pill('✔ ' + a.filter(present).length, 'green'), pill('✖ ' + a.filter(x => x.status === 'Absent').length, 'navy'), pill(a.filter(x => x.status === 'Leave').length, 'orange'));
       if (fees) row.push(pill(n(l.reduce((v, s) => v + Math.max(0, num(s.fee) - num(s.discount)), 0)), 'red'),
-        pill(n(sum(db.charges.filter(x => x.month === month && rolls.has(x.roll)), 'amount')), 'red'),
+        pill(n(sum(db.charges.filter(x => x.month === month && x.kind !== 'Arrears' && rolls.has(x.roll)), 'amount')), 'red'),
         pill(n(sum(db.fees.filter(x => x.month === month && rolls.has(x.roll)), 'amount')), 'green'),
         pill(n(sum(due.filter(x => rolls.has(x.s.roll)), 'due')), 'orange'));
       return row;
@@ -1245,7 +1248,7 @@ function generate(list, month, kind, amountOf){
   });
   alert(made + ' fee(s) generated. Students already charged were skipped.');
 }
-const feeKinds = () => [...new Set(['Tuition','Admission','Annual','Examination','Transport','Fine','Other', ...names('feecats')])];
+const feeKinds = () => [...new Set(['Tuition','Arrears','Admission','Annual','Examination','Transport','Fine','Other', ...names('feecats')])];
 function generatePage(single){
   const cls = el('select', {}, ...options(['All classes', ...classes()]));
   const who = studentSelect(active());
@@ -1262,7 +1265,7 @@ function generatePage(single){
 }
 function reverseFee(){
   const month = el('input', {type:'month', value:today().slice(0, 7), onchange:() => draw()});
-  const kind = el('select', {onchange:() => draw()}, ...options(feeKinds()));
+  const kind = el('select', {onchange:() => draw()}, ...options(feeKinds().filter(k => k !== 'Arrears')));
   const list = el('div');
   const found = () => db.charges.filter(c => c.month === month.value && c.kind === kind.value);
   const unpaid = () => found().filter(c => !db.fees.some(f => f.roll === c.roll && f.month === c.month && (f.kind || 'Tuition') === c.kind));
@@ -1729,9 +1732,10 @@ const HEADERS = {
   father:['father','fathername','fathersname','guardian','guardianname','fname'],
   cls:['class','cls','classname','grade','currentclass'],
   section:['section','sec'], rollNo:['rollno','rollnumber','classrollno'], gender:['gender','sex'],
-  dob:['dob','dateofbirth','birthdate'], bform:['bform','bformno','cnic'],
-  phone:['phone','phoneno','mobile','mobileno','contact','contactno','fatherphone','guardianphone','cell'],
-  address:['address','homeaddress'], admitted:['admissiondate','dateofadmission','doa'],
+  dob:['dob','dateofbirth','birthdate'], bform:['formb','bform','bformno'], cnic:['cnic'],
+  arrears:['arrears','arrear','previousdues','previousbalance','dues'], feeStatus:['feestatus'], bloodGroup:['bgroup','bloodgroup'], level:['studylevel'], admStatus:['admstatus','admissionstatus'],
+  phone:['phone','phoneno','mobile','mobileno','contact','contactno','fatherphone','guardianphone','cell','cellno','cellnumber'],
+  address:['address','homeaddress'], admitted:['admissiondate','dateofadmission','doa','dadm'],
   fee:['fee','monthlyfee','tuitionfee','fees'], discount:['discount','monthlydiscount','concession']
 };
 const clean = h => String(h ?? '').toLowerCase().replace(/[^a-z]/g, '');
@@ -1758,26 +1762,29 @@ function readSheet(rows){
   // a "Roll No" column is used as the admission number when there is no other one
   if (cols.roll === undefined && cols.rollNo !== undefined) cols.roll = cols.rollNo;
   const key = s => [s.name, s.father, s.cls].join('|').toLowerCase();
-  const usedRolls = new Set(db.students.map(s => s.roll)), usedPeople = new Set(db.students.map(key));
+  const usedRolls = new Set(db.students.map(s => s.roll)), usedPeople = new Set();
+  const existing = new Map(db.students.map(s => [key({father:'', ...s}), s]));
   let next = Math.max(0, ...db.students.map(s => num(s.roll)));
-  const list = [], skipped = [];
+  const list = [], skipped = [], updates = [];
   rows.slice(start + 1).forEach((r, i) => {
     if (!r.some(v => String(v ?? '').trim())) return;
     const s = {};
     Object.entries(cols).forEach(([f, c]) => { const v = String(r[c] ?? '').trim(); if (v) s[f] = v; });
     const line = start + i + 2;
     if (!s.name || !s.cls) return skipped.push([line, s.name || '', 'Name or Class is empty']);
-    if (usedPeople.has(key(s))) return skipped.push([line, s.name, 'Already added']);
+    if (usedPeople.has(key(s))) return skipped.push([line, s.name, 'Repeated in the file']);
+    if (s.phone && /^3\d{9}$/.test(s.phone)) s.phone = '0' + s.phone;
+    ['dob','admitted'].forEach(f => { if (s[f]) s[f] = toDate(s[f]); if (!s[f]) delete s[f]; });
+    ['fee','discount','arrears'].forEach(f => { if (s[f]) s[f] = s[f].replace(/[^\d.]/g, ''); });
+    if (s.gender) s.gender = /^(f|g)/i.test(s.gender) ? 'Female' : 'Male';
+    const old = existing.get(key({father:'', ...s}));
+    if (old){ usedPeople.add(key(s)); delete s.roll; delete s.rollNo; return updates.push({old, data:s}); }
     if (cols.roll !== undefined && cols.roll !== cols.rollNo && s.roll && usedRolls.has(s.roll)) return skipped.push([line, s.name, 'Admission No already used']);
     if (!s.roll || usedRolls.has(s.roll)){ do next++; while (usedRolls.has(String(next))); s.roll = String(next); }
-    if (s.phone && /^3\d{9}$/.test(s.phone)) s.phone = '0' + s.phone;
-    ['dob','admitted'].forEach(f => { if (s[f]) s[f] = toDate(s[f]); });
-    ['fee','discount'].forEach(f => { if (s[f]) s[f] = s[f].replace(/[^\d.]/g, ''); });
-    if (s.gender) s.gender = /^(f|g)/i.test(s.gender) ? 'Female' : 'Male';
     usedRolls.add(s.roll); usedPeople.add(key(s));
     list.push({father:'', ...s, status:'Active'});
   });
-  return {cols:Object.keys(cols), list, skipped};
+  return {cols:Object.keys(cols), list, skipped, updates};
 }
 function loadExcelReader(){
   if (window.XLSX) return Promise.resolve();
@@ -1792,6 +1799,7 @@ function importPage(){
       out.replaceChildren(p('Reading the file...'));
       await loadExcelReader();
       const book = XLSX.read(await file.files[0].arrayBuffer(), {type:'array', cellDates:true});
+      book.SheetNames.forEach(n => Object.values(book.Sheets[n]).forEach(c => { if (c && c.t === 'n' && Math.abs(c.v) >= 1e9) c.w = String(c.v); }));
       const rows = book.SheetNames.map(n => XLSX.utils.sheet_to_json(book.Sheets[n], {header:1, raw:false, dateNF:'yyyy-mm-dd', defval:''}));
       showPreview(rows);
     } catch (e) { out.replaceChildren(p('Could not read this file: ' + e.message)); }
@@ -1806,15 +1814,37 @@ function importPage(){
     list.forEach(s => { if (rollSeen.has(s.roll)) s.roll = String(++next); rollSeen.add(s.roll); });
     const skipped = results2.flatMap(r => r.skipped);
     const found = [...new Set(results2.flatMap(r => r.cols))];
-    const addAll = button('Add all ' + list.length + ' students', () => {
-      addAll.disabled = true;
-      list.forEach(s => put('students', {...s, id:newId('students')}));
-      out.replaceChildren(h3(list.length + ' students are being added. Open Students Management to check them.'));
+    const updates = results2.flatMap(r => r.updates);
+    const all = [...list, ...updates.map(u => ({...u.old, ...u.data}))];
+    const fees = new Map([...new Set(all.map(s => s.cls))].sort((a, b) => a.localeCompare(b, undefined, {numeric:true}))
+      .map(c => [c, el('input', {type:'number', min:0, placeholder:'Fee'})]));
+    const included = el('input', {type:'checkbox', checked:true});
+    const hasArrears = found.includes('arrears'), month = today().slice(0, 7);
+    const save = s => {
+      const typed = fees.get(s.cls)?.value;
+      if (!found.includes('fee') && typed) s.fee = /^free/i.test(s.feeStatus || '') ? '0' : typed;
+      const {arrears, ...student2} = s;
+      put('students', student2);
+      if (arrears === undefined || !canWrite('charges')) return;
+      const id = 'arrears_' + encodeURIComponent(s.roll), before = db.charges.find(c => c.id === id);
+      if (num(arrears)) put('charges', {id, roll:s.roll, month:before?.month || month, kind:'Arrears', amount:String(num(arrears)), includes:included.checked, date:today()});
+      else if (before) drop('charges', id);
+    };
+    const go = button('Save ' + list.length + ' new and update ' + updates.length + ' students', () => {
+      if (!confirm('Save these details to the school database?')) return;
+      go.disabled = true;
+      list.forEach(x => save({...x, id:newId('students')}));
+      updates.forEach(u => save({...u.old, ...u.data}));
+      out.replaceChildren(h3((list.length + updates.length) + ' students are being saved. Open Students Management to check them.'), p('Keep this page open for a minute.'));
     });
-    out.replaceChildren(p('Columns recognised: ' + found.map(f => MODULES.students.fields.find(x => x[0] === f)?.[1].replace('*', '') || f).join(', ')),
-      h3(list.length + ' ready to add, ' + skipped.length + ' skipped'), ...(list.length ? [addAll] : []),
-      table(['Adm No','Name','Father','Class','Section','Phone','Fee'], list.slice(0, 20).map(s => [s.roll, s.name, s.father, s.cls, s.section || '', s.phone || '', s.fee || ''])),
-      p(list.length > 20 ? 'Showing the first 20 only.' : ''),
+    out.replaceChildren(p('Columns recognised: ' + found.map(f => f === 'arrears' ? 'Arrears' : MODULES.students.fields.find(x => x[0] === f)?.[1].replace('*', '') || f).join(', ')),
+      h3(list.length + ' new, ' + updates.length + ' already in the software (their details will be updated), ' + skipped.length + ' skipped'),
+      ...(found.includes('fee') ? [] : [h3('Monthly fee for each class'), p('Type the fee. Students marked Free get 0. Leave a box empty to keep the fee as it is.'),
+        table(['Class','Monthly Fee (Rs)'], [...fees].map(([c, input]) => [c, input]))]),
+      ...(hasArrears ? [el('label', {}, included, ' The Arrears column already includes this month\'s fee (' + month + ')')] : []),
+      ...(list.length + updates.length ? [el('div', {}, go)] : []),
+      table(['Name','Father','Class','Section','Phone','Arrears'], all.slice(0, 20).map(s => [s.name, s.father, s.cls, s.section || '', s.phone || '', s.arrears ?? ''])),
+      p(all.length > 20 ? 'Showing the first 20 only.' : ''),
       ...(skipped.length ? [h3('Skipped rows'), table(['Excel row','Name','Reason'], skipped.slice(0, 50))] : []));
   }
   return [h2('Import Students from Excel'), card(p('Choose your Excel file (.xlsx, .xls or .csv). Nothing is saved until you check the preview and tap Add.'), file, out)];
