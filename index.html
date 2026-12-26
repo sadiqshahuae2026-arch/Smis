@@ -1332,6 +1332,44 @@ function deleteStudent(){
   };
   return [h2('Delete Student'), card(p('If the student only left the school, use Struck Off Students instead, which keeps the history.'), who, info2, button('Delete Permanently', go, 'red'))];
 }
+function deleteAllStudents(){
+  if (role !== 'admin') return [h2('Delete All Students'), card(p('Only the admin can do this.'))];
+  const linked = ['attendance','fees','marks','library','discipline','hostel','charges','sales'];
+  const also = el('input', {type:'checkbox', checked:true});
+  const status = el('p');
+  const rows = () => {
+    const rolls = new Set(db.students.map(s => s.roll));
+    return [...db.students.map(s => ['students', s.id]), ...(also.checked ? linked.flatMap(k => db[k].filter(x => rolls.has(x.roll)).map(x => [k, x.id])) : [])];
+  };
+  const saveBackup = () => el('a', {href:URL.createObjectURL(new Blob([JSON.stringify(db)], {type:'application/json'})), download:'before-delete-all-' + today() + '.json'}).click();
+  const go = async () => {
+    const count = db.students.length;
+    if (!count) return alert('There are no students to delete.');
+    if (!navigator.onLine) return alert('Connect to the internet first.');
+    const list = rows();
+    if (prompt('This permanently deletes ALL ' + count + ' students' + (also.checked ? ' and their fee, marks and attendance records' : '') + '. To confirm, type: DELETE ALL') !== 'DELETE ALL') return alert('Nothing was deleted.');
+    saveBackup();
+    remove.disabled = true;
+    status.textContent = 'Deleting... please keep this page open.';
+    try {
+      for (let i = 0; i < list.length; i += 400){
+        const batch = store.batch();
+        list.slice(i, i + 400).forEach(([k, id]) => batch.delete(store.collection(k).doc(id)));
+        await batch.commit();
+      }
+      log('deleted', 'students', {id:'all', detail:'All ' + count + ' students'});
+      alert(count + ' students were deleted. A backup file was saved in your Downloads.');
+      show('Import from Excel');
+    } catch (e){
+      status.textContent = 'Stopped: ' + e.message + '. Tap the button again to delete the rest.';
+      remove.disabled = false;
+    }
+  };
+  const remove = button('Delete All Students', go, 'red');
+  return [h2('Delete All Students'), card(p('Students in the software now: ' + db.students.length + '. Use this to clear a wrong or old Excel import before importing again.'),
+    el('label', {}, also, ' Also delete their fee, marks and attendance records (recommended when you import a new list)'),
+    p('A backup file is downloaded automatically before deleting.'), remove, status)];
+}
 const promotionPage = () => [h2('Students Promotion'), promotion()];
 const addStudent = () => register('students').slice(0, 2);
 
@@ -1862,7 +1900,7 @@ const PAGES = [
   ['ID Card Setting','settings',optionPage('ID Card Setting', [['idValid','Valid until'],['idNote','Footer text']]),'settings'],
   '2. Students',
   ['Add New Student','students',addStudent,'students'],['Import from Excel','students',importPage,'students'],['Students Management','students',pre => register('students', pre)],['Students Detail List','students',studentLists],['No. of Students per Class','students',perClass],
-  ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Delete Student','settings',deleteStudent,'students'],['Student Reports','students',reports],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
+  ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Delete Student','settings',deleteStudent,'students'],['Delete All Students','settings',deleteAllStudents,'settings'],['Student Reports','students',reports],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
   '3. Examination',
   ['Add Exam Group','settings',R('examgroups'),'settings'],['Combine Exam Groups','settings',addOnly('combined'),'settings'],['View Combine Groups','settings',R('combined')],['Grade Setting','settings',R('grades'),'settings'],
   ['Add Paper / Subject','settings',R('subjects'),'settings'],['Create Datesheet','datesheet',R('datesheet')],['Issue Roll No Slips','datesheet',slips],['Print Date Sheet','datesheet',datesheetPrint],
