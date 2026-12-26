@@ -466,7 +466,7 @@ function register(key, prefill){
       .sort((a, b) => key === 'timetable' ? (a.item.cls + a.item.day).localeCompare(b.item.cls + b.item.day) || num(a.item.period) - num(b.item.period) : 0);
     const rows = shown.map(({item, cells}) => {
       const actions = el('span', {className:'noprint'});
-      if (key === 'students') actions.append(button('Profile', () => profile(item)));
+      if (key === 'students') actions.append(button('Profile', () => subScreen(() => profile(db.students.find(x => x.id === item.id) || item))));
       if (key === 'fees') actions.append(button('Receipt', () => receipt(item)));
       if (key === 'enquiries' && canWrite('students') && item.status !== 'Admitted') actions.append(button('Admit', () => admit(item)));
       if (key === 'payroll') actions.append(el('b', {textContent:'Net ' + money(netPay(item)) + ' '}), button('Payslip', () => payslip(item)));
@@ -570,8 +570,8 @@ function profile(s){
   if (canRead('fees')) parts.push(card(h3('Fee Ledger'), table(['Date','Type','Month','Amount'], db.fees.filter(f => f.roll === s.roll).map(f => [f.date, f.kind || 'Tuition', f.month, money(f.amount)]))));
   if (canRead('marks')) parts.push(card(h3('Marks'), table(['Exam','Subject','Obtained','Total'], db.marks.filter(m => m.roll === s.roll).map(m => [m.exam, m.subject, m.got, m.total]))));
   if (canRead('discipline')) parts.push(card(h3('Welfare & Discipline'), table(['Date','Type','Details'], db.discipline.filter(x => x.roll === s.roll).map(x => [x.date, x.type, x.detail]))));
-  const showCard = () => $('main').replaceChildren(el('div', {className:'idgrid'}, idPair(s, false, designer(() => 'id', () => {}))), printButton(), button('Back', () => show('Students'), 'gray noprint'));
-  $('main').replaceChildren(...parts, printButton(), button('ID Card', showCard, 'noprint'), button('Back', () => show('Students'), 'gray noprint'));
+  const showCard = () => subScreen(() => $('main').replaceChildren(el('div', {className:'idgrid'}, idPair(s, false, designer(() => 'id', () => {}))), printButton(), button('Back', () => history.back(), 'gray noprint')));
+  $('main').replaceChildren(...parts, printButton(), button('ID Card', showCard, 'noprint'), button('Back', () => history.back(), 'gray noprint'));
 }
 
 // ---------- Fees ----------
@@ -1928,7 +1928,31 @@ function menu(name){
   return items;
 }
 
-function show(name, prefill){
+// phone Back button: every screen is one step in the browser history
+const subs = [];
+function remember(name){
+  const now = history.state;
+  if (!now?.page || now.menu) history.replaceState({page:name}, '');
+  else if (now.page !== name || now.sub !== undefined) history.pushState({page:name}, '');
+}
+// opens a screen inside a page (profile, ID card) so that Back closes only that screen
+function subScreen(render){
+  history.pushState({page:current, sub:subs.push(render) - 1}, '');
+  render();
+}
+window.addEventListener('popstate', e => {
+  if ($('app').style.display === 'none' || !role) return;
+  const now = e.state || {};
+  if (now.menu) return;
+  if (subs[now.sub]) return ($('nav').className = '', subs[now.sub]());
+  show(now.page || 'Dashboard', undefined, true);
+});
+
+function show(name, prefill, fromBack){
+  name = {Students:'Students Management', Payroll:'Salary Slips', Fees:'Fee Management'}[name] || name;
+  const page = x => Array.isArray(x) && x[0] === name;
+  if (!PAGES.some(x => page(x) && canRead(x[1]) && (!x[3] || canWrite(x[3])))) name = 'Dashboard';
+  if (!fromBack) remember(name);
   current = name;
   refresh = () => {};
   $('title').textContent = school().name;
@@ -1937,7 +1961,10 @@ function show(name, prefill){
   $('nav').replaceChildren(el('div', {className:'brand', textContent:'AL-FAJAR'}), ...menu(name),
     el('button', {textContent:'Logout', onclick:() => auth.signOut().then(() => location.reload())}));
 }
-$('menu').onclick = () => $('nav').classList.toggle('open');
+$('menu').onclick = () => {
+  if ($('nav').classList.toggle('open')) history.pushState({page:current, menu:true}, '');
+  else if (history.state?.menu) history.back();
+};
 
 // ---------- Login ----------
 function screen(name, message = ''){
