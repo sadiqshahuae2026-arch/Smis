@@ -239,6 +239,12 @@ header{background:#0d3b7a}nav{background:#0d3b7a}nav button.on,nav button:hover{
 .att span{font-size:28px}.att b{font-size:22px}.att small{font-size:12px}
 .pill{display:inline-block;color:#fff;border-radius:5px;padding:2px 10px;margin:1px;font-size:12px;white-space:nowrap}
 @media(max-width:700px){.tiles{grid-template-columns:1fr 1fr}.iconbar button{min-width:58px}}
+
+.idtop small{display:block;font-weight:400;font-size:10px}
+.printhead{display:none;text-align:center;border-bottom:2px solid #14254a;margin-bottom:10px;padding-bottom:6px}
+.printhead b{font-size:18px}
+.voucher{padding:16px 24px;line-height:1.35}.voucher .head img{width:52px;height:52px}.voucher .head h2{font-size:17px}.voucher .doctitle{margin:6px auto}.voucher th,.voucher td{padding:4px 8px}.voucher p{margin:6px 0}
+@media print{.printhead{display:block}main:has(.head,.idcard) .printhead{display:none}}
 </style>
 </head>
 <body>
@@ -350,9 +356,10 @@ const studentSelect = (list, onchange) => el('select', {className:'noprint', onc
 const table = (heads, rows) => el('div', {className:'scroll'}, el('table', {},
   el('thead', {}, el('tr', {}, ...heads.map(h => el('th', {textContent:h})))),
   el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map(c => el('td', {}, c)))))));
+const schoolSign = () => school().name + (school().phone ? ' (' + school().phone + ')' : '');
 const letterhead = title => el('div', {},
   el('div', {className:'head'}, el('img', {src:LOGO, alt:''}), el('div', {}, el('h2', {textContent:school().name}),
-    el('small', {textContent:[school().address, school().phone].filter(Boolean).join(' | ')}))),
+    el('small', {textContent:[school().address, school().phone ? 'Phone: ' + school().phone : ''].filter(Boolean).join(' | ')}))),
   el('div', {className:'doctitle', textContent:title}));
 const photoBox = x => el('div', {className:'photobox'}, x.photo?.startsWith('data:image/') ? el('img', {src:x.photo, alt:'Photo'}) : 'Photo');
 const info = pairs => el('dl', {}, ...pairs.flatMap(([a, b]) => [el('dt', {textContent:a}), el('dd', {textContent:b || '-'})]));
@@ -361,11 +368,11 @@ function idCard(x, staff){
   const rows = staff ? [['Designation', x.post], ['Phone', x.phone], ['Joined', x.joined]]
     : [['Father', x.father], ['Class', classOf(x)], ['Adm No', x.roll], ['Roll No', x.rollNo], ['Phone', x.phone]];
   return el('div', {className:'idcard center'},
-    el('div', {className:'idtop'}, el('img', {src:LOGO, alt:''}), el('span', {textContent:school().name})),
+    el('div', {className:'idtop'}, el('img', {src:LOGO, alt:''}), el('span', {}, school().name, ...(school().phone ? [el('small', {textContent:'Ph: ' + school().phone})] : []))),
     photoBox(x), el('div', {className:'idname', textContent:x.name}), el('div', {className:'idrole', textContent:staff ? 'STAFF' : 'STUDENT'}),
     el('div', {className:'idrows'}, ...rows.flatMap(([a, b]) => [el('span', {textContent:a}), el('b', {textContent:b || '-'})])),
     el('div', {className:'idsign', textContent:'______________  Principal'}),
-    el('div', {className:'idfoot', textContent:(school().idValid ? 'Valid until ' + school().idValid + ' | ' : school().year ? 'Session ' + school().year + ' | ' : '') + (school().idNote || 'If found, please return to the school. ' + (school().phone || ''))}));
+    el('div', {className:'idfoot', textContent:(school().idValid ? 'Valid until ' + school().idValid + ' | ' : school().year ? 'Session ' + school().year + ' | ' : '') + (school().idNote || 'If found, please return to the school.')}));
 }
 function csv(name, heads, rows){
   const cell = v => { v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
@@ -598,7 +605,7 @@ function dues(){
   function draw(){
     const data = dueList(month.value);
     rows = data.map(({s, paid, due}) => [s.roll, s.name, classOf(s), s.phone || '', paid, due]);
-    links = data.map(({s, due}) => whatsapp(s.phone, 'Assalam o Alaikum. Fee of ' + money(due) + ' for ' + s.name + ' (' + month.value + ') is pending. ' + school().name));
+    links = data.map(({s, due}) => whatsapp(s.phone, 'Assalam o Alaikum. Fee of ' + money(due) + ' for ' + s.name + ' (' + month.value + ') is pending. ' + schoolSign()));
     const missing = active().filter(s => !num(s.fee)).length;
     list.replaceChildren(h3('Total due: ' + money(sum(data, 'due'))), ...(missing ? [p(missing + ' student(s) have no Monthly Fee set.')] : []), table([...heads, 'Message'], rows.map((r, i) => [...r, links[i]])));
   }
@@ -649,7 +656,7 @@ function vouchers(){
     const due = month.value + '-' + String(Math.min(28, num(st.dueDay) || 10)).padStart(2, '0');
     const list = active().filter(s => classOf(s) === cls.value).map(s => ({s, ...balance(s, month.value)})).filter(x => x.current + x.arrears > 0);
     out.replaceChildren(...(list.length ? list.map(({s, current, arrears}) => el('div', {className:'dmc'}, ...['School Copy','Parent Copy'].map(copy =>
-      el('div', {className:'paper'}, el('b', {textContent:st.name + ' - FEE VOUCHER (' + copy + ')'}),
+      el('div', {className:'paper voucher'}, letterhead('Fee Voucher - ' + copy),
         p(s.name + ' | Father: ' + s.father + ' | Class: ' + classOf(s) + ' | Adm No: ' + s.roll),
         table(['Detail','Amount'], [['Fee ' + month.value, money(current)], ['Arrears', money(arrears)], ['Payable by ' + due, money(current + arrears)], ['After due date', money(current + arrears + num(st.lateFine))]]),
         p('Cashier: ____________'))))) : [p('Choose a class. Only students with fee due are shown.')]));
@@ -752,7 +759,7 @@ function daily(key){
       pick.value = record(x.ref)?.status || '';
       pick.onchange = () => mark(x.ref, pick.value);
       const s = !staff && record(x.ref)?.status === 'Absent' && student(x.ref);
-      return [x.label, x.name, pick, s ? whatsapp(s.phone, 'Assalam o Alaikum. ' + s.name + ' was absent on ' + date.value + '. ' + school().name) : ''];
+      return [x.label, x.name, pick, s ? whatsapp(s.phone, 'Assalam o Alaikum. ' + s.name + ' was absent on ' + date.value + '. ' + schoolSign()) : ''];
     });
     list.replaceChildren(rows.length ? table([staff ? 'Designation' : 'Adm No','Name','Status',''], rows) : p('No records yet.'));
   }
@@ -1463,7 +1470,7 @@ function familyDues(){
   return report2('Family Wise Dues List', ['Family','Children','Total Due','Message'], () => {
     const groups = {};
     active().forEach(s => { const b = balance(s, m.value), due = b.current + b.arrears; if (due > 0){ const g = groups[familyOf(s)] ??= {kids:[], due:0, phone:s.phone}; g.kids.push(s.name); g.due += due; } });
-    return Object.entries(groups).map(([f, g]) => [f, g.kids.join(', '), g.due, whatsapp(g.phone, 'Assalam o Alaikum. Total fee due for ' + g.kids.join(', ') + ' is ' + money(g.due) + '. ' + school().name)]);
+    return Object.entries(groups).map(([f, g]) => [f, g.kids.join(', '), g.due, whatsapp(g.phone, 'Assalam o Alaikum. Total fee due for ' + g.kids.join(', ') + ' is ' + money(g.due) + '. ' + schoolSign())]);
   }, [m]);
 }
 function familyView(){
@@ -1564,7 +1571,7 @@ function messagePage(kind){
   return () => {
     const defaults = {Custom:'Assalam o Alaikum. ', Dues:'Assalam o Alaikum. Fee of {amount} for {name} is pending.', Exam:'Assalam o Alaikum. Exams of {name}, class {class}, are coming. Please help your child prepare.', Absentee:'Assalam o Alaikum. {name} was absent on {date}.'};
     const tpl = setup('templates').find(t => t.kind === kind);
-    const text = el('textarea', {rows:4, style:'width:100%', value:tpl ? tpl.text : defaults[kind] + (kind === 'Custom' ? '' : ' ' + school().name)});
+    const text = el('textarea', {rows:4, style:'width:100%', value:tpl ? tpl.text : defaults[kind] + (kind === 'Custom' ? '' : ' ' + schoolSign())});
     const pick = el('select', {}, ...options([defaults[kind], ...setup('templates').map(t => t.text)].map(x => x), 'Use a template'));
     const c = classFilter(), list = el('div');
     function draw(){
@@ -2177,7 +2184,7 @@ function show(name, prefill, fromBack){
   current = name;
   refresh = () => {};
   $('title').textContent = school().name;
-  $('main').replaceChildren(...PAGES.find(x => x[0] === name)[2](prefill));
+  $('main').replaceChildren(el('div', {className:'printhead'}, el('b', {textContent:school().name}), el('div', {textContent:[school().address, school().phone ? 'Phone: ' + school().phone : ''].filter(Boolean).join(' | ')})), ...PAGES.find(x => x[0] === name)[2](prefill));
   $('nav').className = '';
   $('nav').replaceChildren(el('div', {className:'brand', textContent:'AL-FAJAR'}), ...menu(name),
     el('button', {textContent:'Logout', onclick:() => auth.signOut().then(() => location.reload())}));
