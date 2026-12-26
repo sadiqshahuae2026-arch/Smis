@@ -245,6 +245,19 @@ header{background:#0d3b7a}nav{background:#0d3b7a}nav button.on,nav button:hover{
 .printhead b{font-size:18px}
 .voucher{padding:16px 24px;line-height:1.35}.voucher .head img{width:52px;height:52px}.voucher .head h2{font-size:17px}.voucher .doctitle{margin:6px auto}.voucher th,.voucher td{padding:4px 8px}.voucher p{margin:6px 0}
 @media print{.printhead{display:block}main:has(.head,.idcard) .printhead{display:none}}
+
+.sheet4{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:760px;margin-bottom:14px}
+.slip{background:#fff;color:#111;border:1.5px solid #14254a;border-radius:6px;padding:8px 10px;font-size:11px;line-height:1.3;break-inside:avoid;min-width:0}
+.shead{display:flex;align-items:center;gap:6px;border-bottom:2px solid #f2b705;padding-bottom:4px}
+.shead img{width:34px;height:34px;object-fit:contain;flex:none}
+.shead div{flex:1;text-align:center}.shead b{display:block;font-size:12px;color:#14254a;text-transform:uppercase}.shead small{display:block;font-size:10px}
+.stitle{text-align:center;font-weight:700;background:#14254a;color:#fff;border-radius:3px;margin:5px 0;padding:2px;text-transform:uppercase}
+.slip table{width:100%;border-collapse:collapse}
+.slip table td{border:1px solid #94a3b8;padding:2px 5px;white-space:normal;text-align:left;font-size:11px}
+.slip table td:first-child{width:38%;background:#e8eefb}
+.slip .signs{margin-top:22px;font-size:10px}
+@media(max-width:600px){.sheet4{grid-template-columns:1fr}}
+@media print{.sheet4{grid-template-columns:1fr 1fr!important;gap:6mm;max-width:none;margin:0;break-after:page}.sheet4:last-child{break-after:auto}main:has(.slip) .printhead,main:has(.slip) h2,main:has(.slip) .card{display:none}}
 </style>
 </head>
 <body>
@@ -474,7 +487,7 @@ function register(key, prefill){
     const rows = shown.map(({item, cells}) => {
       const actions = el('span', {className:'noprint'});
       if (key === 'students') actions.append(button('Profile', () => subScreen(() => profile(db.students.find(x => x.id === item.id) || item))));
-      if (key === 'fees') actions.append(button('Receipt', () => receipt(item)));
+      if (key === 'fees') actions.append(button('Receipt', () => subScreen(() => receipt(item))));
       if (key === 'enquiries' && canWrite('students') && item.status !== 'Admitted') actions.append(button('Admit', () => admit(item)));
       if (key === 'payroll') actions.append(el('b', {textContent:'Net ' + money(netPay(item)) + ' '}), button('Payslip', () => payslip(item)));
       if (key === 'inventory' && num(item.qty) <= num(item.min)) actions.append(el('b', {textContent:'LOW STOCK ', style:'color:#b91c1c'}));
@@ -582,13 +595,43 @@ function profile(s){
 }
 
 // ---------- Fees ----------
+// compact slip: four of them fit on one A4 page
+function slip(title, rows, signers){
+  return el('div', {className:'slip'},
+    el('div', {className:'shead'}, el('img', {src:LOGO, alt:''}), el('div', {}, el('b', {textContent:school().name}),
+      el('small', {textContent:[school().address, school().phone ? 'Phone: ' + school().phone : ''].filter(Boolean).join(' | ')}))),
+    el('div', {className:'stitle', textContent:title}),
+    el('table', {}, el('tbody', {}, ...rows.map(([a, b]) => el('tr', {}, el('td', {textContent:a}), el('td', {textContent:b === 0 ? '0' : b || '-'}))))),
+    signs(...signers));
+}
+const fourUp = slips2 => Array.from({length:Math.ceil(slips2.length / 4)}, (_, i) => el('div', {className:'sheet4'}, ...slips2.slice(i * 4, i * 4 + 4)));
+function receiptSlip(f, copy){
+  const s = student(f.roll);
+  const left = s ? balance(s, today().slice(0, 7)) : null;
+  return slip('Fee Receipt' + (copy ? ' - ' + copy : ''), [['Receipt No', 'R-' + f.id.slice(0, 6).toUpperCase()], ['Date', f.date], ['Student', s?.name], ['Father', s?.father],
+    ['Class', s ? classOf(s) : ''], ['Admission No', f.roll], ['Fee', (f.kind || 'Tuition') + ' ' + f.month], ['Method', f.method || 'Cash'], ['Amount Paid', money(f.amount)],
+    ['In Words', inWords(num(f.amount)) + ' Rupees'], ['Balance Due', left ? money(left.current + left.arrears) : '']], ['Cashier', 'Parent']);
+}
 function receipt(f){
   refresh = () => {};
-  const s = student(f.roll) || {};
-  $('main').replaceChildren(el('div', {className:'paper'}, letterhead('Fee Receipt'),
-    table(['Detail','Value'], [['Receipt No', 'R-' + f.id.slice(0, 6).toUpperCase()], ['Student', s.name || ''], ['Admission No', f.roll], ['Father', s.father || ''], ['Class', s.cls ? classOf(s) : ''],
-      ['Fee Type', f.kind || 'Tuition'], ['Month', f.month], ['Payment Date', f.date], ['Method', f.method || 'Cash'], ['Amount Paid', money(f.amount)]]),
-    p('Signature: ____________________')), printButton(), button('Back', () => show('Fees'), 'gray noprint'));
+  const copies = el('select', {className:'noprint', onchange:() => draw()}, ...options(['4','2','1']));
+  const out = el('div');
+  const labels = ['School Copy','Parent Copy','Accounts Copy','Student Copy'];
+  const draw = () => out.replaceChildren(...fourUp(labels.slice(0, Number(copies.value)).map(c => receiptSlip(f, c))));
+  draw();
+  $('main').replaceChildren(el('label', {className:'noprint'}, 'Copies ', copies), printButton(), button('Back', () => history.back(), 'gray noprint'), out);
+}
+function printReceipts(){
+  const day = el('input', {type:'date', className:'noprint', value:today(), onchange:() => draw()});
+  const out = el('div');
+  function draw(){
+    const list = db.fees.filter(f => f.date === day.value);
+    out.replaceChildren(p(list.length + ' receipt(s) on this date.'), ...fourUp(list.map(f => receiptSlip(f))));
+    out.firstChild.className = 'noprint';
+  }
+  refresh = draw;
+  draw();
+  return [h2('Print Receipts (4 per page)'), card(day, printButton()), out];
 }
 function dueList(month){
   return active().map(s => {
@@ -655,11 +698,9 @@ function vouchers(){
     const st = school();
     const due = month.value + '-' + String(Math.min(28, num(st.dueDay) || 10)).padStart(2, '0');
     const list = active().filter(s => classOf(s) === cls.value).map(s => ({s, ...balance(s, month.value)})).filter(x => x.current + x.arrears > 0);
-    out.replaceChildren(...(list.length ? list.map(({s, current, arrears}) => el('div', {className:'dmc'}, ...['School Copy','Parent Copy'].map(copy =>
-      el('div', {className:'paper voucher'}, letterhead('Fee Voucher - ' + copy),
-        p(s.name + ' | Father: ' + s.father + ' | Class: ' + classOf(s) + ' | Adm No: ' + s.roll),
-        table(['Detail','Amount'], [['Fee ' + month.value, money(current)], ['Arrears', money(arrears)], ['Payable by ' + due, money(current + arrears)], ['After due date', money(current + arrears + num(st.lateFine))]]),
-        p('Cashier: ____________'))))) : [p('Choose a class. Only students with fee due are shown.')]));
+    out.replaceChildren(...(list.length ? fourUp(list.flatMap(({s, current, arrears}) => ['School Copy','Parent Copy'].map(copy =>
+      slip('Fee Voucher - ' + copy, [['Student', s.name], ['Father', s.father], ['Class', classOf(s)], ['Admission No', s.roll], ['Fee ' + month.value, money(current)], ['Arrears', money(arrears)],
+        ['Payable by ' + due, money(current + arrears)], ['After due date', money(current + arrears + num(st.lateFine))]], ['Cashier', 'Parent'])))) : [p('Choose a class. Only students with fee due are shown.')]));
   }
   draw();
   const classFee = el('input', {type:'number', min:0, placeholder:'Monthly fee'});
@@ -2098,7 +2139,7 @@ const PAGES = [
   ['Filled Marks Sheet','marks',filledSheet],['Generate Result','marks',resultSheet],['Class Wise Report','marks',() => classResult('Class Wise Report', l => l)],['Section Wise Report','marks',() => classResult('Section Wise Report', l => l)],
   ['Exam Summary','marks',analysis],['Overall Top Ten','marks',topTen],['Position List Classwise','marks',() => classResult('Position List Classwise', l => l.filter(r => r.passed))],['Issue DMC','marks',() => dmc()],['Issue Combine DMC','marks',combineDmc],['Report Card','marks',reportCard],
   '4. Fee Corner',
-  ['Import Fees from Excel','fees',importFees,'fees'],['Fee Structure','fees',R('feecats')],['Fee Amount Setting','fees',vouchers],['Fee Amount List','fees',feeAmounts],['Fee Increase Classwise','students',feeIncrease,'students'],
+  ['Import Fees from Excel','fees',importFees,'fees'],['Print Receipts (4 per page)','fees',printReceipts],['Fee Structure','fees',R('feecats')],['Fee Amount Setting','fees',vouchers],['Fee Amount List','fees',feeAmounts],['Fee Increase Classwise','students',feeIncrease,'students'],
   ['Generate Overall Fee','charges',() => generatePage(false),'charges'],['Generate Single Fee','charges',() => generatePage(true),'charges'],['Fee Receipts','fees',R('fees')],['Fee Submission','fees',addOnly('fees'),'fees'],
   ['Fee Management','fees',R('fees')],['Class Wise Fee Diary','fees',classDiary],['Reverse Generated Fee','charges',reverseFee,'charges'],
   '5. Accounts',
