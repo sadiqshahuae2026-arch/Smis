@@ -273,6 +273,7 @@ header{background:#0d3b7a}nav{background:#0d3b7a}nav button.on,nav button:hover{
 .fhead small.ftitle{font-size:11px;font-weight:700}.fstub .fhead small.ftitle{font-size:9.5px}
 @media print{.sheet4{max-width:none;margin:0;gap:2.5mm;overflow:visible;break-after:page}.sheet4:last-child{break-after:auto}.fv{min-width:0}main:has(.fv) .printhead,main:has(.fv) h2,main:has(.fv) .card{display:none}main:has(.fv){padding:0}.fv{line-height:1.15}.fmain,.fstub{padding-top:3px;padding-bottom:3px}.fhead img{width:28px;height:28px}.fstub .fhead img{width:22px;height:22px}.fphoto{width:30px;height:36px}.fmeta{margin:1px 0}.fbox{padding:1px 6px;gap:0 14px}.fmoney{margin:2px 0}.fmoney table td{padding:0 5px}.fline{min-height:0}.fline b{min-height:11px}.fstub .fline{margin-top:0}}
 .picker{max-height:230px;overflow-y:auto;border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;margin:6px 0}.picker label{display:block;padding:5px 0;border-bottom:1px solid #eef2f7;font-size:14px}.picker input{width:18px;height:18px;vertical-align:middle}
+.stupick{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;margin:4px 0}.stupick select,.stupick input{width:100%;box-sizing:border-box;margin:0}.sturow{display:grid;grid-template-columns:minmax(110px,1fr) 2fr;gap:6px}.stupick small{color:#475569}
 </style>
 </head>
 <body>
@@ -379,8 +380,37 @@ const p = t => el('p', {textContent:t});
 const button = (text, onclick, cls = '') => el('button', {type:'button', className:'btn ' + cls, textContent:text, onclick});
 const printButton = () => button('Print / Save PDF', () => print(), 'noprint');
 const options = (values, first) => [...(first ? [el('option', {value:'', textContent:first})] : []), ...values.map(v => el('option', {value:v, textContent:v}))];
-const studentSelect = (list, onchange) => el('select', {className:'noprint', onchange}, el('option', {value:'', textContent:'Select student'}),
-  ...list.map(s => el('option', {value:s.roll, textContent:studentName(s.roll) + ' - ' + classOf(s)})));
+// student list with a class filter and a name search; it behaves like a normal <select>
+function studentSelect(list, onchange){
+  const select = el('select', {onchange}, el('option', {value:'', textContent:'Select student'}));
+  const cls = el('select', {title:'Class'}, ...options(['All classes', ...[...new Set(list.map(classOf))].sort((a, b) => a.localeCompare(b, undefined, {numeric:true}))]));
+  const search = el('input', {type:'search', placeholder:'Type name, father or admission no...'});
+  const found = el('small');
+  const fill = () => {
+    const q = search.value.trim().toLowerCase(), chosen = select.value;
+    const shown = list.filter(s => (cls.value === 'All classes' || classOf(s) === cls.value) && (!q || [s.name, s.father, s.roll].join(' ').toLowerCase().includes(q)));
+    select.replaceChildren(el('option', {value:'', textContent:'Select student'}),
+      ...shown.map(s => el('option', {value:s.roll, textContent:s.name + ' (' + s.roll + ') - ' + classOf(s) + (s.father ? ' - s/o ' + s.father : '')})));
+    select.value = shown.some(s => s.roll === chosen) ? chosen : '';
+    found.textContent = shown.length + ' student(s) found';
+    if (q && shown.length === 1) select.value = shown[0].roll;
+    if (select.value !== chosen) select.onchange?.();
+  };
+  cls.onchange = () => fill();
+  search.oninput = fill;
+  search.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
+  fill();
+  const box = el('div', {className:'stupick noprint'}, el('div', {className:'sturow'}, cls, search), select, found);
+  Object.defineProperties(box, {
+    value:{get:() => select.value, set:v => {
+      if (!v){ search.value = ''; fill(); select.value = ''; return; }
+      if (![...select.options].some(o => o.value === v)){ search.value = ''; cls.value = 'All classes'; fill(); }
+      select.value = v;
+    }},
+    required:{get:() => select.required, set:v => select.required = v}
+  });
+  return box;
+}
 const table = (heads, rows) => el('div', {className:'scroll'}, el('table', {},
   el('thead', {}, el('tr', {}, ...heads.map(h => el('th', {textContent:h})))),
   el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map(c => el('td', {}, c)))))));
@@ -443,7 +473,7 @@ function register(key, prefill){
   let editing = null;
   const inputs = {};
   const form = el('form', {className:'noprint'});
-  const blank = () => fields.forEach(([f,, type, choices]) => inputs[f].value = type === 'date' && ['date','admitted','issued'].includes(f) ? today() : type === 'select' ? choices[0] : '');
+  const blank = () => fields.forEach(([f,, type, choices]) => inputs[f].value = type === 'date' && ['date','admitted','issued'].includes(f) ? today() : type === 'month' && key === 'fees' ? today().slice(0, 7) : type === 'select' ? choices[0] : '');
   fields.forEach(([f, label, type = 'text', choices]) => {
     const required = label.endsWith('*'), hint = label.replace('*', '');
     let input;
