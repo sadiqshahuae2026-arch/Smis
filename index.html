@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AL-FAJAR SMIS</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap">
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Segoe UI,Arial,sans-serif;color:#1e293b;min-height:100vh;background:linear-gradient(135deg,#dbeafe,#fff 55%,#e0f2fe) fixed}
@@ -208,24 +209,82 @@ label select{margin:4px}
 @page{size:A4;margin:8mm}
 @media print{.paper.dmc,.paper.bsheet{max-width:none;margin:0 auto}.paper.bsheet{padding:24px 30px}.bfields{gap:4px}.bsheet .head{padding-bottom:4px}.bsheet .head h2{font-size:18px}.bsheet .head img{width:46px;height:46px}.bsheet .doctitle{margin:4px auto;padding:3px 18px}.btop{margin-bottom:6px}.bq{height:17px}.bq:nth-child(5n){margin-bottom:3px}.bsheet .signs{margin-top:22px}main{padding:0}.paper .scroll{overflow:visible}.bsheet .bub{margin:0 1px}}
 
-/* dashboard */
-header{background:#0d3b7a}nav{background:#0d3b7a}nav button.on,nav button:hover{background:#1a55a5}
-.dash{display:flex;flex-direction:column;gap:14px}
-.dsearch input{width:100%;box-sizing:border-box;padding:11px 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px}
-.hit{background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 12px;margin-top:4px;font-size:13px}
-.iconbar{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;background:#0a2f66;border-radius:8px;padding:12px}
-.iconbar button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:66px;border:0;border-radius:6px;padding:7px 4px;color:#fff;cursor:pointer}
-.iconbar span{font-size:18px}.iconbar small{font-size:10px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-.tile{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:6px;border:0;border-radius:10px;padding:10px 0 0;color:#fff;cursor:pointer;font:inherit}
-.tile b{font-size:24px;padding:0 10px;position:relative;z-index:1}.tile span{font-size:14px;padding:0 10px 6px;position:relative;z-index:1}
-.tile i{position:absolute;right:8px;top:14px;font-size:44px;font-style:normal;opacity:.28}
-.tile em{align-self:stretch;text-align:center;font-style:normal;font-size:12px;background:#0000001f;padding:5px;margin-top:auto}
-.dash .red{background:#dd4b39}.dash .orange{background:#f39c12}.dash .navy{background:#0b6fb5}.dash .gray{background:#8b8f96}
-.dash .sky{background:#00aee0}.dash .green{background:#00a65a}.dash .blue{background:#3c8dbc}.dash .teal{background:#1f9e93}
-.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;align-items:start}
-.panel{background:#fff;border:1px solid #0a2f66;border-radius:10px;overflow:hidden}
-.panel>h3{margin:0;background:#0a2f66;color:#fff;font-size:14px;text-align:center;padding:8px}
+/* dashboard and theme */
+body{background:linear-gradient(135deg,#faf3ec,#f1f1ee 45%,#eaf0f8) fixed;font-family:Poppins,Arial,sans-serif}
+header{background:#fff;color:#111827;border-bottom:1px solid #ececec;box-shadow:0 2px 10px #0000000d}
+header #title{color:#14254a;font-weight:700}
+#me{background:#f4f4f5;border-color:#e4e4e7;color:#111827}
+nav,#menu{background:#1c1c1e}
+nav .brand{display:flex;align-items:center;gap:10px;text-align:left;font-size:17px;padding:4px 14px 12px;border-bottom:1px solid #ffffff1a;margin-bottom:8px}
+nav .brand img{width:40px;height:40px;border-radius:50%;background:#fff;object-fit:contain}
+nav .brand small{display:block;font-size:11px;font-weight:400;color:#a1a1aa}
+nav>button,nav summary,nav details button{display:flex;align-items:center;gap:10px;color:#f4f4f5;border-radius:10px}
+nav>button,nav summary{margin:1px 8px;padding:10px 12px;width:calc(100% - 16px);box-sizing:border-box;font-size:14px;font-weight:600}
+nav summary::after{content:'›';margin-left:auto;color:#a1a1aa;font-size:18px;line-height:1}
+nav details[open]>summary::after{transform:rotate(90deg)}
+nav button.on,nav button:hover{background:#e25a00;box-shadow:none}
+nav summary:hover{background:#2c2c2f}
+.ic{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.dash{display:flex;flex-direction:column;gap:14px;min-width:0}
+.dash button{font-family:inherit;cursor:pointer}
+.topbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;border-radius:18px;padding:8px;box-shadow:0 3px 14px #0000000f}
+.sbox{flex:1;min-width:220px;display:flex;align-items:center;gap:8px;background:#f4f4f2;border-radius:12px;padding:0 10px}
+.sbox .ic{color:#e25a00}.dash .sbox input{flex:1;border:0;background:none;padding:11px 0;margin:0;font-size:14px;min-width:0}
+.chip{background:#eceef1;border-radius:12px;padding:9px 12px;font-size:12px;font-weight:600}
+.chip.online{background:#dff3e6;color:#177a43}.chip.off{background:#fbe1de;color:#b3352c}
+.found:empty{display:none}
+.dash .hit{display:block;width:100%;text-align:left;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:9px 12px;margin-bottom:4px;font-size:13px}
+.banners{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.banner{color:#fff;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:5px;font-size:12.5px;box-shadow:0 6px 16px #0000001f}
+.banner h2{margin:0;font-size:22px}.banner h3{margin:0;font-size:15px}.banner b{font-size:22px}
+.banner small{align-self:flex-start;background:#ffffff33;border-radius:20px;padding:2px 10px;font-size:11px}
+.banner button{background:#fff;color:#0f6b3b;border:0;border-radius:20px;padding:6px 16px;font-weight:700}
+.banner.orange{background:linear-gradient(120deg,#e25a00,#c94f05)}.banner.green{background:linear-gradient(120deg,#1ea455,#0f6b45)}.banner.purple{background:linear-gradient(120deg,#7a55f0,#5838d8)}
+.quick,.starrow{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px}
+.quick button{flex:none;display:flex;align-items:center;gap:8px;background:#fff;border:0;border-radius:30px;padding:5px 16px 5px 5px;font-size:13px;font-weight:600;box-shadow:0 3px 10px #00000012}
+.quick span{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.stars{flex:none;display:flex;gap:8px;align-items:flex-start;padding-right:14px;border-right:1px solid #ddd}
+.startitle{font-size:11px;color:#52525b;padding-top:6px;max-width:110px}.startitle b{display:block;color:#111}
+.star{width:52px;display:flex;flex-direction:column;align-items:center;font-size:10px;text-align:center}
+.star>span,.star>img{width:40px;height:40px;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-weight:700;background:#dbe6fb;color:#1d4f9e;border:3px solid #fff;box-shadow:0 0 0 1.5px #d9a520}
+.star small{max-width:52px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.star em{font-style:normal;color:#71717a}
+.sechead{display:flex;justify-content:space-between;align-items:center}.sechead h4{margin:0;font-size:12px;letter-spacing:1px;color:#52525b}
+.hidebtn{background:none;border:0;font-size:12px;font-weight:600;color:#52525b}
+.mcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.mcard{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:3px;border:1px solid #00000014;border-radius:16px;padding:12px;color:#111;min-width:0}
+.mtitle{display:flex;justify-content:space-between;gap:4px;font-size:12px;font-weight:700}.mtitle i{font-style:normal;background:#ffffffa8;border-radius:10px;padding:0 7px;font-size:10px;white-space:nowrap}
+.mcard b{font-size:20px}.mcard small{font-size:11px}.mfoot{display:flex;align-items:flex-end;gap:6px}.spark{width:65%;height:auto}
+.mcard.g{background:#bce7cc}.mcard.r{background:#f8cbc7}.mcard.b{background:#bfd5f2}.mcard.v{background:#d5cbf6}
+.rcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;background:#fff;border-radius:18px;padding:10px;box-shadow:0 3px 14px #0000000f}
+.rcard{display:flex;align-items:center;gap:10px;border:0;border-radius:14px;padding:12px;text-align:left;color:#111;min-width:0}
+.rcard>span:last-child{display:flex;flex-direction:column;min-width:0}.rcard b{font-size:17px}.rcard small{font-size:11px;color:#52525b}
+.rcard.b{background:#e0ecf9}.rcard.g{background:#dcf2e3}.rcard.t{background:#d9f0ee}.rcard.p{background:#fbe4e1}
+.ring{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+.ring i{width:34px;height:34px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:10px;font-weight:700}
+.round{width:44px;height:44px;border-radius:50%;background:#bfe3e0;display:flex;align-items:center;justify-content:center;flex:none}
+.sections{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;align-items:start}
+.soft{grid-column:span 2;background:#fff;border-radius:20px;padding:16px;box-shadow:0 4px 18px #00000010;min-width:0}
+.soft.wide{grid-column:span 4}.soft.blue{background:#bfd5f2}
+.shead2{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:10px}.shead2 h3{margin:0;font-size:16px}.shead2 small{font-size:11px;color:#71717a}
+.toggle{display:flex;background:#efefec;border-radius:20px;padding:3px}.toggle button{border:0;background:none;border-radius:16px;padding:5px 12px;font-size:12px;font-weight:600}.toggle button.on{background:#fff;box-shadow:0 1px 4px #0002}
+.figures{display:flex;flex-wrap:wrap;gap:22px;margin-bottom:8px}.figures small{display:flex;align-items:center;gap:5px;font-size:11px;color:#52525b}.figures b{font-size:17px}
+.figures i,.legend2 i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.legend2{display:flex;align-items:center;gap:6px;font-size:11px;margin-bottom:6px}
+.bars{display:flex;gap:6px;height:170px;align-items:stretch;min-width:100%}
+.bargroup{flex:1;min-width:30px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.barset{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:2px;width:100%}
+.barset span{width:42%;max-width:20px;border-radius:6px 6px 2px 2px}
+.bargroup small{font-size:9px;white-space:nowrap;color:#52525b}
+.live{background:#ffffffc0;border-radius:12px;padding:2px 10px;font-size:11px;font-weight:700}.live.red2{background:#fbe1de;color:#b3352c}
+.gauge{width:100%;max-width:260px;display:block;margin:0 auto}
+.three{display:flex;gap:8px;margin:10px 0}.three div{flex:1;background:#ffffffb0;border-radius:12px;padding:8px 2px;text-align:center}.three b{display:block;font-size:17px}.three small{font-size:10px}
+.dash .dark{width:100%;background:#1c1c1e;color:#fff;border:0;border-radius:24px;padding:11px;font-weight:700}
+.task{display:flex;align-items:center;gap:10px;width:100%;background:#f7f7f5;border:0;border-radius:12px;padding:8px 10px;margin-bottom:6px;text-align:left;font-size:13px}
+.task span{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center}.task b{flex:1}.task i{font-style:normal;font-weight:700;background:#1c1c1e;color:#fff;border-radius:12px;padding:1px 9px;font-size:11px}
+@media(max-width:900px){.sections{grid-template-columns:1fr}.soft,.soft.wide{grid-column:auto}}
+@media(max-width:700px){.mcards,.rcards{grid-template-columns:1fr 1fr}.rcard{flex-direction:column;align-items:flex-start}.mcard b{font-size:17px}}
+.panel{background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 4px 18px #00000010}
+.panel>h3{margin:0;font-size:16px;padding:14px 16px 0}
 .panelbody{padding:10px}
 .panel svg{width:100%;height:auto;display:block}
 .legend{display:flex;justify-content:center;align-items:center;gap:6px;font-size:12px;color:#475569}.legend i{width:26px;height:10px;display:inline-block}
@@ -275,6 +334,10 @@ header{background:#0d3b7a}nav{background:#0d3b7a}nav button.on,nav button:hover{
 .picker{max-height:230px;overflow-y:auto;border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;margin:6px 0}.picker label{display:block;padding:5px 0;border-bottom:1px solid #eef2f7;font-size:14px}.picker input{width:18px;height:18px;vertical-align:middle}
 .stupick{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;margin:4px 0}.stupick select,.stupick input{width:100%;box-sizing:border-box;margin:0}.sturow{display:grid;grid-template-columns:minmax(110px,1fr) 2fr;gap:6px}.stupick small{color:#475569}
 .sturesults{max-height:260px;overflow-y:auto}.sturesults button{display:block;width:100%;text-align:left;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:6px;padding:7px 10px;margin:3px 0;cursor:pointer;font:inherit}.sturesults button b{display:block}.sturesults button span{font-size:12px;color:#475569}.sturesults button.on{border:2px solid #15803d;background:#dcfce7}
+.pill.navy{background:#1d4f9e}.pill.green{background:#1e8e4e}.pill.red{background:#c0392b}.pill.orange{background:#d9790b}.pill.gray{background:#6b7280}
+.bars{gap:3px}.bargroup{min-width:0}.bargroup small{font-size:8.5px}
+@media(max-width:700px){.bargroup small{writing-mode:vertical-rl;transform:rotate(180deg)}}
+.soft:not(.wide) .bargroup small{writing-mode:vertical-rl;transform:rotate(180deg)}
 </style>
 </head>
 <body>
@@ -1166,93 +1229,229 @@ function yearChart(label, values, kind, color){
 const panel = (title, ...body) => el('section', {className:'panel'}, el('h3', {textContent:title}), el('div', {className:'panelbody'}, ...body));
 const pill = (text, color) => el('span', {className:'pill ' + color, textContent:text});
 
+// line icons (24 x 24)
+const ICONS = {
+  home:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10', user:'M12 12a4 4 0 100-8 4 4 0 000 8M4 21a8 8 0 0116 0',
+  users:'M9 11a4 4 0 100-8 4 4 0 000 8M2 21a7 7 0 0114 0M16 3.5a4 4 0 010 7.5M18 14.5a7 7 0 014 6.5', plus:'M10 11a4 4 0 100-8 4 4 0 000 8M3 21a7 7 0 0112-5M18 14v7M14.5 17.5h7',
+  check:'M4 5h16v16H4zM4 9h16M8 3v4M16 3v4M8.5 15l2.5 2.5 4.5-5', money:'M3 6h18v12H3zM12 15a3 3 0 100-6 3 3 0 000 6M6 9v.1M18 15v.1',
+  wallet:'M4 7h15a1 1 0 011 1v11H5a1 1 0 01-1-1zM4 7l12-4v4M16 13h.1', gear:'M12 15.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
+  exam:'M7 3h10v3H7zM5 5h2M17 5h2v16H5V5M8.5 12h7M8.5 16h5', card:'M3 5h18v14H3zM8 12a2 2 0 100-4 2 2 0 000 4M5.5 16a3 3 0 015 0M14 10h4M14 14h4',
+  cert:'M12 14a5 5 0 100-10 5 5 0 000 10M8.5 13L7 21l5-3 5 3-1.5-8', chat:'M4 5h16v11H9l-5 4zM8 9h8M8 12h5',
+  family:'M8 10a3 3 0 100-6 3 3 0 000 6M17 11a2.5 2.5 0 100-5 2.5 2.5 0 000 5M2 20a6 6 0 0112 0M14 20a5 5 0 018-4', bell:'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4',
+  book:'M4 5a3 3 0 013-2h13v16H7a3 3 0 00-3 2zM4 5v16', clock:'M12 21a9 9 0 100-18 9 9 0 000 18M12 7v5l4 2',
+  box:'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10', down:'M12 3v12M7 11l5 5 5-5M4 20h16', bus:'M5 4h14v13H5zM5 11h14M8 20v-3M16 20v-3M8.5 14h.1M15.5 14h.1',
+  more:'M5 12h.1M12 12h.1M19 12h.1', search:'M11 18a7 7 0 100-14 7 7 0 000 14M20 20l-4-4', alert:'M12 4l9 16H3zM12 10v4M12 17v.1'
+};
+function icon(name){
+  const root = svg('svg', {viewBox:'0 0 24 24', class:'ic', 'aria-hidden':'true'});
+  root.append(svg('path', {d:ICONS[name] || ICONS.more}));
+  return root;
+}
+const MENU_ICONS = {Dashboard:'home', 'My Profile':'user', Settings:'gear', Students:'users', Examination:'exam', 'Fee Corner':'money', Accounts:'wallet', Employees:'users',
+  Attendance:'check', Certificates:'cert', Messages:'chat', 'ID Cards':'card', 'Family Account':'family', 'Notice Board':'bell', "Student's Diary":'book',
+  'Class Time Table':'clock', Inventory:'box', Downloads:'down', Transport:'bus', More:'more'};
+const menuIcon = title => icon(MENU_ICONS[title.replace(/^\d+\.\s*/, '')]);
+
+let chartMode = 'Yearly', hideAmounts = false;
+try { hideAmounts = localStorage.getItem('hideAmounts') === '1'; } catch {}
+function spark(values, color){
+  const max = Math.max(1, ...values), min = Math.min(0, ...values), x = i => 3 + i * 114 / (values.length - 1), y = v => 33 - (v - min) / (max - min) * 28;
+  const points = values.map((v, i) => x(i) + ',' + y(v)).join(' '), last = values.length - 1;
+  const root = svg('svg', {viewBox:'0 0 120 36', class:'spark', 'aria-hidden':'true'});
+  root.append(svg('polygon', {points:'3,36 ' + points + ' 117,36', fill:color, opacity:.18}), svg('polyline', {points, fill:'none', stroke:color, 'stroke-width':2}),
+    svg('circle', {cx:x(last), cy:y(values[last]), r:2.8, fill:'#fff', stroke:color, 'stroke-width':2}));
+  return root;
+}
+function ring(percent, color){
+  const n = Math.max(0, Math.min(100, Math.round(percent || 0)));
+  return el('span', {className:'ring', style:'background:conic-gradient(' + color + ' ' + n + '%, #ffffffaa 0)'}, el('i', {textContent:n + '%'}));
+}
+function gauge(percent){
+  const root = svg('svg', {viewBox:'0 0 200 112', class:'gauge', role:'img', 'aria-label':'Attendance ' + percent});
+  const arc = extra => svg('path', {d:'M20 100A80 80 0 01180 100', fill:'none', 'stroke-width':20, 'stroke-linecap':'round', ...extra});
+  root.append(arc({stroke:'#ffffffb0'}));
+  if (percent > 0) root.append(arc({stroke:'#1d63bf', pathLength:100, 'stroke-dasharray':percent + ' 100'}));
+  root.append(svg('text', {x:100, y:96, 'text-anchor':'middle', 'font-size':34, 'font-weight':700, fill:'#111'}, percent === null ? '-' : percent + '%'));
+  return root;
+}
+function bars(groups, colors){
+  const max = Math.max(1, ...groups.flatMap(g => g.values));
+  return el('div', {className:'bars'}, ...groups.map((g, i) => el('div', {className:'bargroup'},
+    el('div', {className:'barset'}, ...g.values.map((v, j) => el('span', {title:g.label + ': ' + money(v),
+      style:'height:' + Math.max(v ? 2 : 0.6, v / max * 100) + '%;background:' + colors[j] + (i === groups.length - 1 ? '' : ';opacity:.6')}))),
+    el('small', {textContent:g.label}))));
+}
+
 function dashboard(){
-  const day = today(), month = day.slice(0, 7), year = day.slice(0, 4);
+  const day = today(), month = day.slice(0, 7), now = new Date(day + 'T12:00:00');
   const present = a => ['Present','Late'].includes(a.status);
-  const t = db.attendance.filter(a => a.date === day), st = db.staffatt.filter(a => a.date === day);
-  const money2 = canRead('fees') && canRead('expenses');
-  const due = canRead('fees') && canRead('students') ? dueList(month) : [];
-  const income = from => sum(db.fees.filter(f => f.date.startsWith(from)), 'amount');
-  const expense = from => sum(db.expenses.filter(e => e.date.startsWith(from)), 'amount');
+  const t = db.attendance.filter(a => a.date === day && a.status), st = db.staffatt.filter(a => a.date === day && a.status);
+  const students = canRead('students'), fees = canRead('fees'), costs = canRead('expenses'), att = canRead('attendance'), staffAtt = canRead('staffatt');
+  const staff = db.staff.filter(x => x.status !== 'Left');
+  const due = fees && students ? dueList(month) : [];
+  const income = from => sum(db.fees.filter(f => String(f.date).startsWith(from)), 'amount');
+  const expense = from => sum(db.expenses.filter(e => String(e.date).startsWith(from)), 'amount');
   const allowed = name => PAGES.some(x => Array.isArray(x) && x[0] === name && canRead(x[1]) && (!x[3] || canWrite(x[3])));
   const go = name => allowed(name) && show(name);
+  const rs = v => hideAmounts ? 'Rs ••••' : money(v);
+  const iso = d => d.toLocaleDateString('en-CA');
+  const monthsBack = n => Array.from({length:n}, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - (n - 1 - i), 1); return {key:iso(d).slice(0, 7), label:MONTHS[d.getMonth()] + ' ' + String(d.getFullYear()).slice(2)}; });
+  const daysBack = n => Array.from({length:n}, (_, i) => { const d = new Date(now); d.setDate(d.getDate() - (n - 1 - i)); return {key:iso(d), label:d.toLocaleDateString('en-GB', {weekday:'short'})}; });
+  const share = (part, whole) => whole ? Math.round(part / whole * 100) : 0;
 
-  // search box
+  // search students, staff and pages
   const found = el('div', {className:'found'});
-  const search = el('input', {type:'search', placeholder:'Search student by name, father or admission no...', oninput:() => {
+  const search = el('input', {type:'search', placeholder:'Search students, staff or pages...', oninput:() => {
     const q = search.value.trim().toLowerCase();
-    const list = q ? db.students.filter(s => [s.name, s.father, s.roll].join(' ').toLowerCase().includes(q)).slice(0, 8) : [];
-    found.replaceChildren(...(q && !list.length ? [p('No student found.')] : list.map(s => el('div', {className:'hit'},
-      el('b', {textContent:s.name}), el('span', {textContent:' s/o ' + (s.father || '-') + ' | Class ' + classOf(s) + ' | Adm ' + s.roll + (s.phone ? ' | ' + s.phone : '')})))));
+    const has = list => list.join(' ').toLowerCase().includes(q);
+    const hit = (title, detail, open) => el('button', {type:'button', className:'hit', onclick:open || (() => {})}, el('b', {textContent:title}), el('span', {textContent:' ' + detail}));
+    const results2 = !q ? [] : [
+      ...(students ? db.students.filter(s => has([s.name, s.father, s.roll])).slice(0, 8).map(s => hit(s.name, 's/o ' + (s.father || '-') + ' | Class ' + classOf(s) + ' | Adm ' + s.roll + (s.phone ? ' | ' + s.phone : ''), () => subScreen(() => profile(s)))) : []),
+      ...(canRead('staff') ? staff.filter(x => has([x.name, x.post])).slice(0, 4).map(x => hit(x.name, x.post || 'Staff', () => go('Manage Employees'))) : []),
+      ...PAGES.filter(x => Array.isArray(x) && allowed(x[0]) && has([x[0]])).slice(0, 5).map(x => hit(x[0], 'open page', () => go(x[0])))];
+    found.replaceChildren(...(q && !results2.length ? [p('Nothing found.')] : results2));
   }});
+  const top = el('div', {className:'topbar'}, el('div', {className:'sbox'}, icon('search'), search),
+    el('span', {className:'chip', textContent:school().year ? 'Session ' + school().year : monthsBack(1)[0].label}),
+    el('span', {className:'chip ' + (navigator.onLine === false ? 'off' : 'online'), textContent:navigator.onLine === false ? 'Offline' : 'Online'}));
 
-  // coloured shortcut buttons
-  const shortcuts = [['➕','Admit','Add New Student','teal'],['👨‍🎓','Students','Students Management','red'],['✅','Attendance',"Student's Attendance",'green'],
-    ['👥','Staff','Manage Employees','blue'],['💵','Fee','Fee Submission','orange'],['🧾','Receipts','Fee Receipts','gray'],['📝','Marks','Enter Marks Classwise','teal'],
-    ['🎓','DMC','Issue DMC','orange'],['📊','Reports','Student Reports','red'],['🪪','ID Cards','Student ID Cards','blue'],['💬','Message','Custom Messages','green'],
-    ['💸','Expense','Add Expenses','red'],['📜','Certificate','Character Certificate','gray'],['⚙️','Settings','General Setting','blue']]
-    .filter(q => allowed(q[2]));
-  const bar = el('div', {className:'iconbar'}, ...shortcuts.map(([icon, label, page, color]) =>
-    el('button', {type:'button', className:color, title:page, onclick:() => go(page)}, el('span', {textContent:icon}), el('small', {textContent:label}))));
+  // greeting banner
+  const hour = new Date().getHours();
+  const banner = (cls, ...body) => el('div', {className:'banner ' + cls}, ...body);
+  const banners = el('div', {className:'banners'},
+    banner('orange', el('small', {textContent:now.toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long', year:'numeric'})}),
+      el('h2', {textContent:(hour < 12 ? 'Good morning, ' : hour < 17 ? 'Good afternoon, ' : 'Good evening, ') + role.charAt(0).toUpperCase() + role.slice(1)}),
+      el('span', {textContent:'Here is what is happening in your school today.'})),
+    ...(allowed('Custom Messages') ? [banner('green', el('h3', {}, icon('chat'), ' Messages to parents'), el('span', {textContent:'Fee reminders, attendance and exam messages by WhatsApp or SMS'}),
+      el('div', {}, el('button', {type:'button', textContent:'Send now', onclick:() => go(allowed('Dues Messages') ? 'Dues Messages' : 'Custom Messages')})))] : []),
+    ...(students ? [banner('purple', el('h3', {}, icon('users'), ' Students'), el('b', {textContent:active().length + ' enrolled'}),
+      el('span', {textContent:active().filter(s => s.gender === 'Male').length + ' boys | ' + active().filter(s => s.gender === 'Female').length + ' girls | ' + classes().length + ' classes'}))] : []));
 
-  // coloured number tiles
-  const tile = (value, label, color, page, icon, more = 'More info ➜') => el('button', {type:'button', className:'tile ' + color, onclick:() => go(page)},
-    el('b', {textContent:value}), el('span', {textContent:label}), el('i', {textContent:icon, ariaHidden:'true'}), el('em', {textContent:more}));
-  const n = v => num(v).toLocaleString('en-PK');
-  const tiles = [];
-  if (canRead('students')) tiles.push(tile(n(active().length), 'Total Students', 'blue', 'Students Detail List', '👨‍🎓'));
-  if (canRead('staff')) tiles.push(tile(n(db.staff.filter(x => x.status !== 'Left').length), 'Total Staff', 'teal', 'Employees Detail List', '👥'));
-  if (canRead('fees') && canRead('students')) tiles.push(tile(n(due.length), 'Unpaid Students', 'red', 'Dues List', '💳'), tile(n(sum(due, 'due')), 'Unpaid Amount', 'orange', 'Dues List', '📊'));
-  if (canRead('fees')) tiles.push(tile(n(income(day)), 'Income Today', 'navy', 'Income List', '⬇️'));
-  if (canRead('expenses')) tiles.push(tile(n(expense(day)), 'Expense Today', 'gray', 'Expense List', '⬆️'));
-  if (money2) tiles.push(tile(n(income(day) - expense(day)), 'Profit Today', 'sky', 'Expenses Management', '💵'));
-  if (canRead('fees')) tiles.push(tile(n(income(month)), 'Income This Month', 'green', 'Income List', '⬇️'));
-  if (canRead('expenses')) tiles.push(tile(n(expense(month)), 'Expense This Month', 'orange', 'Expense List', '⬆️'));
-  if (money2) tiles.push(tile(n(income(month) - expense(month)), 'Profit This Month', 'green', 'Expenses Management', '📈'));
-  if (canRead('fees')) tiles.push(tile(n(income(year)), 'Income This Year', 'sky', 'Income List', '⬇️'));
-  if (canRead('expenses')) tiles.push(tile(n(expense(year)), 'Expense This Year', 'red', 'Expense List', '⬆️'));
-  if (money2) tiles.push(tile(n(income(year) - expense(year)), 'Profit This Year', 'navy', 'Expenses Management', '🥧'));
-  tiles.push(tile(school().year || year, 'Current Session', 'gray', 'General Setting', '🗓️', 'Change Session ➜'));
+  const quick = [['Admit Student','Add New Student','plus','#f6c7a6'],['Student Information','Students Management','users','#f7c4c4'],['Student Attendance',"Student's Attendance",'check','#bfe8cf'],
+    ['Staff Attendance',"Employee's Attendance",'user','#c3d6f5'],['Fee Payment','Fee Submission','money','#f8dfae'],['Fee Vouchers','Print Fee Vouchers','exam','#d9cbf5'],
+    ['Enter Marks','Enter Marks Classwise','book','#bfe3e8'],['Issue DMC','Issue DMC','cert','#f5cbe0'],['Add Expense','Add Expenses','wallet','#f7c4c4'],['Settings','General Setting','gear','#d8dbe0']]
+    .filter(q => allowed(q[1]));
+  const quickRow = el('div', {className:'quick'}, ...quick.map(([label, page, ic, color]) => el('button', {type:'button', onclick:() => go(page)}, el('span', {style:'background:' + color}, icon(ic)), label)));
 
-  // panels
-  const panels = [];
-  const perMonth = f => MONTHS.map((_, i) => f(year + '-' + String(i + 1).padStart(2, '0')));
-  if (canRead('fees')) panels.push(panel('Monthly Income & Expense ' + year, yearChart('Income', perMonth(income), 'bar', '#3b9be8'),
-    ...(canRead('expenses') ? [yearChart('Expenses', perMonth(expense), 'line', '#ef476f')] : [])));
-  if (canRead('students')){
-    const latest = db.students.filter(s => s.admitted).sort((a, b) => b.admitted.localeCompare(a.admitted)).slice(0, 6);
-    panels.push(panel('Latest Admissions', latest.length ? el('div', {className:'people'}, ...latest.map(s => el('div', {},
-      s.photo?.startsWith('data:image/') ? el('img', {src:s.photo, alt:''}) : el('span', {className:'face', textContent:(s.name || '?')[0]}),
-      el('b', {textContent:s.name}), el('small', {textContent:s.admitted})))) : p('No admissions yet.')));
+  // best students
+  const person = (s, note) => el('div', {className:'star', title:s.name + ' - ' + classOf(s) + ' - ' + note},
+    s.photo?.startsWith('data:image/') ? el('img', {src:s.photo, alt:''}) : el('span', {textContent:s.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase()}),
+    el('small', {textContent:s.name.split(/\s+/)[0]}), el('em', {textContent:note}));
+  const stars = [];
+  if (canRead('marks') && students && db.marks.length){
+    const latest = db.marks.at(-1).exam;
+    const totals = {};
+    db.marks.filter(m => m.exam === latest).forEach(m => { const x = totals[m.roll] ??= {got:0, total:0}; x.got += num(m.got); x.total += num(m.total); });
+    const best = Object.entries(totals).map(([roll, x]) => ({s:student(roll), pct:share(x.got, x.total)})).filter(x => x.s).sort((a, b) => b.pct - a.pct).slice(0, 5);
+    if (best.length) stars.push(el('div', {className:'stars'}, el('div', {className:'startitle'}, 'Top in exam', el('b', {textContent:latest})), ...best.map(x => person(x.s, x.pct + '%'))));
   }
-  if (canRead('staffatt')){
-    const box = (value, label, color, icon) => el('div', {className:'att ' + color}, el('span', {textContent:icon}), el('b', {textContent:value}), el('small', {textContent:label}));
-    panels.push(panel('Staff Attendance Overview', el('div', {className:'attgrid'},
-      box(st.filter(a => a.status === 'Present').length, 'Present today', 'green', '🙂'), box(st.filter(a => a.status === 'Absent').length, 'Absent today', 'red', '🙁'),
-      box(st.filter(a => a.status === 'Late').length, 'Late arrival', 'orange', '⏰'), box(st.filter(a => a.status === 'Leave').length, 'On leave', 'blue', '📄'))));
+  if (att && students){
+    const days = {};
+    db.attendance.filter(a => String(a.date).startsWith(month) && present(a)).forEach(a => days[a.roll] = (days[a.roll] || 0) + 1);
+    const best = Object.entries(days).map(([roll, n]) => ({s:student(roll), n})).filter(x => x.s).sort((a, b) => b.n - a.n).slice(0, 5);
+    if (best.length) stars.push(el('div', {className:'stars'}, el('div', {className:'startitle'}, 'Best attendance', el('b', {textContent:now.toLocaleDateString('en-GB', {month:'long'})})), ...best.map(x => person(x.s, x.n + ' day' + (x.n > 1 ? 's' : '')))));
   }
 
-  // class by class
+  // income and expenses cards
+  const seven = monthsBack(7), week = daysBack(7);
+  const change = (nowValue, before) => before ? (nowValue >= before ? '↗ ' : '↘ ') + Math.round(Math.abs(nowValue - before) / Math.abs(before) * 100) + '%' : '';
+  const moneyCard = (cls, title, value, note, values, color, foot, page, badge = '') => el('button', {type:'button', className:'mcard ' + cls, onclick:() => go(page)},
+    el('span', {className:'mtitle'}, title, ...(badge ? [el('i', {textContent:badge})] : [])), el('b', {textContent:rs(value)}), el('small', {textContent:note}),
+    el('span', {className:'mfoot'}, spark(values, color), el('small', {textContent:foot})));
+  const cards = [];
+  const prev = seven[5].key;
+  if (fees) cards.push(moneyCard('g', 'Income · This month', income(month), 'Today ' + rs(income(day)), seven.map(m => income(m.key)), '#1e8e4e', 'Last 7 months', 'Income List', change(income(month), income(prev))));
+  if (costs) cards.push(moneyCard('r', 'Expense · This month', expense(month), 'Today ' + rs(expense(day)), seven.map(m => expense(m.key)), '#b3352c', 'Last 7 months', 'Expense List', change(expense(month), expense(prev))));
+  if (fees && costs) cards.push(moneyCard('b', 'Balance · This month', income(month) - expense(month), 'Income minus expenses', seven.map(m => income(m.key) - expense(m.key)), '#1d4f9e', 'Last 7 months', 'Expenses Management'),
+    moneyCard('v', 'Balance today', income(day) - expense(day), now.toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'}), week.map(d => income(d.key) - expense(d.key)), '#5b3fc4', 'Last 7 days', 'Expenses Management'));
+
+  // percentage cards
+  const ratio = (cls, visual, title, value, note, page) => el('button', {type:'button', className:'rcard ' + cls, onclick:() => go(page)}, visual,
+    el('span', {}, el('small', {textContent:title}), el('b', {textContent:value}), el('small', {textContent:note})));
+  const ratios = [];
+  const monthMarks = list => list.filter(a => String(a.date).startsWith(month) && a.status);
+  if (att){ const m = monthMarks(db.attendance), n = share(m.filter(present).length, m.length); ratios.push(ratio('b', ring(n, '#1d63bf'), 'Students present', m.length ? n + '%' : '-', 'This month', 'Student Attendance Report')); }
+  if (staffAtt){ const m = monthMarks(db.staffatt), n = share(m.filter(present).length, m.length); ratios.push(ratio('g', ring(n, '#1e8e4e'), 'Staff present', m.length ? n + '%' : '-', 'This month', 'Employee Attendance Report')); }
+  if (fees){
+    ratios.push(ratio('t', el('span', {className:'round'}, icon('wallet')), 'Collected · This month', rs(income(month)), 'Fee received', 'Fee Receipts'));
+    if (students){ const total = sum(due, 'due'); ratios.push(ratio('p', ring(share(total, total + income(month)), '#c0392b'), 'Unpaid Fees', rs(total), due.length + ' student(s)', 'Dues List')); }
+  }
+
+  // income & expenses chart
+  const sections = [];
+  if (fees){
+    const periods = chartMode === 'Weekly' ? week.map(d => ({...d})) : monthsBack(12);
+    const totalIn = periods.reduce((v, x) => v + income(x.key), 0), totalOut = costs ? periods.reduce((v, x) => v + expense(x.key), 0) : 0;
+    const figure = (label, value, color) => el('div', {}, el('small', {}, el('i', {style:'background:' + color}), label), el('b', {textContent:rs(value)}));
+    const toggle = el('div', {className:'toggle'}, ...['Yearly','Weekly'].map(m => el('button', {type:'button', className:chartMode === m ? 'on' : '', textContent:m, onclick:() => { chartMode = m; show('Dashboard'); }})));
+    sections.push(el('section', {className:'soft wide'}, el('div', {className:'shead2'}, el('div', {}, el('h3', {textContent:'Income & expenses'}), el('small', {textContent:chartMode === 'Weekly' ? 'Last 7 days' : 'Last 12 months'})), toggle),
+      el('div', {className:'figures'}, figure('Income', totalIn, '#6a4bd0'), ...(costs ? [figure('Expense', totalOut, '#bd750b'), figure('Profit', totalIn - totalOut, '#1e8e4e')] : [])),
+      el('div', {className:'scroll'}, bars(periods.map(x => ({label:x.label, values:[income(x.key), ...(costs ? [expense(x.key)] : [])]})), ['#6a4bd0', '#bd750b']))));
+  }
+  if (att){
+    const here = t.filter(present).length, staffIn = st.filter(present).length;
+    const box = (value, label) => el('div', {}, el('b', {textContent:value}), el('small', {textContent:label}));
+    sections.push(el('section', {className:'soft blue'}, el('div', {className:'shead2'}, el('h3', {textContent:'Attendance today'}), el('span', {className:'live', textContent:'Live'})),
+      gauge(t.length ? share(here, t.length) : null),
+      el('div', {className:'three'}, box(here, 'Present'), box(t.length - here, 'Not present'), ...(staffAtt ? [box(staffIn + '/' + staff.length, 'Staff in')] : [])),
+      ...(allowed("Student's Attendance") ? [el('button', {type:'button', className:'dark', textContent:'Open attendance', onclick:() => go("Student's Attendance")})] : [])));
+  }
+
+  // things waiting
+  const tasks = [];
+  const task = (count, text, page, color) => { if (count && allowed(page)) tasks.push(el('button', {type:'button', className:'task', onclick:() => go(page)}, el('span', {style:'background:' + color}, icon('alert')), el('b', {textContent:text}), el('i', {textContent:count}))); };
+  if (students){
+    task(due.length, 'Students with unpaid fees', 'Dues List', '#f8d3cf');
+    task(active().filter(s => s.fee === undefined || s.fee === '').length, 'Students without a monthly fee', 'Students Management', '#f8dfae');
+    task(active().filter(s => !s.phone).length, 'Students without a phone number', 'Students Management', '#d9cbf5');
+    if (att) task(active().filter(s => !t.some(a => a.roll === s.roll)).length, 'Attendance not marked today', "Student's Attendance", '#c3d6f5');
+  }
+  if (canRead('leaves')) task(db.leaves.filter(l => l.status === 'Pending').length, 'Leave requests waiting', 'Leave', '#bfe8cf');
+  sections.push(el('section', {className:'soft wide'}, el('div', {className:'shead2'}, el('div', {}, el('h3', {textContent:'Priority attention'}), el('small', {textContent:'What is waiting. Tap to open.'})), el('span', {className:'live red2', textContent:tasks.length + ' open'})),
+    ...(tasks.length ? tasks : [p('Nothing is waiting.')])));
+
+  // paid and unpaid month by month
+  if (fees && students && canRead('charges')){
+    const paidFor = {};
+    db.fees.forEach(f => { const k = f.roll + '|' + f.month + '|' + (f.kind || 'Tuition'); paidFor[k] = (paidFor[k] || 0) + num(f.amount); });
+    const nowDue = monthsBack(12).map(m => ({label:m.label, key:m.key,
+      paid:sum(db.fees.filter(f => f.month === m.key), 'amount'),
+      unpaid:m.key === month ? active().reduce((v, s) => v + balance(s, month).current, 0)
+        : db.charges.filter(c => c.month === m.key && c.kind !== 'Arrears').reduce((v, c) => v + Math.max(0, num(c.amount) - (paidFor[c.roll + '|' + c.month + '|' + c.kind] || 0)), 0)}));
+    sections.push(el('section', {className:'soft'}, el('div', {className:'shead2'}, el('div', {}, el('h3', {textContent:'Month wise paid / unpaid'}), el('small', {textContent:'Fee of the last 12 months'}))),
+      el('div', {className:'legend2'}, el('i', {style:'background:#1e8e4e'}), 'Paid', el('i', {style:'background:#d9534f'}), 'Unpaid'),
+      el('div', {className:'scroll'}, bars(nowDue.map(m => ({label:m.label, values:[m.paid, m.unpaid]})), ['#1e8e4e', '#d9534f']))));
+  }
+
+  // latest admissions, classes, events and notices
   const extra = [];
-  if (canRead('students')){
-    const fees = canRead('fees') && canRead('charges'), att = canRead('attendance');
-    const heads = ['Class','Strength', ...(att ? ['Present Today','Absent Today','On Leave'] : []), ...(fees ? ['Expected','Generated','Paid Amount','Balance'] : [])];
+  if (students){
+    const latest = db.students.filter(s => s.admitted).sort((a, b) => b.admitted.localeCompare(a.admitted)).slice(0, 6);
+    if (latest.length) extra.push(panel('Latest Admissions', el('div', {className:'people'}, ...latest.map(s => el('div', {},
+      s.photo?.startsWith('data:image/') ? el('img', {src:s.photo, alt:''}) : el('span', {className:'face', textContent:(s.name || '?')[0]}),
+      el('b', {textContent:s.name}), el('small', {textContent:s.admitted}))))));
+    const withFees = fees && canRead('charges');
+    const heads = ['Class','Strength', ...(att ? ['Present Today','Absent Today','On Leave'] : []), ...(withFees ? ['Expected','Paid Amount','Balance'] : [])];
     const rows = classes().map(c => {
       const l = active().filter(s => classOf(s) === c), rolls = new Set(l.map(s => s.roll)), a = t.filter(x => rolls.has(x.roll));
-      const row = [el('b', {textContent:c}), el('span', {}, pill('Boys ' + l.filter(s => s.gender === 'Male').length, 'gray'), pill('Girls ' + l.filter(s => s.gender === 'Female').length, 'gray'), pill('All ' + l.length, 'navy'))];
-      if (att) row.push(pill('✔ ' + a.filter(present).length, 'green'), pill('✖ ' + a.filter(x => x.status === 'Absent').length, 'navy'), pill(a.filter(x => x.status === 'Leave').length, 'orange'));
-      if (fees) row.push(pill(n(l.reduce((v, s) => v + Math.max(0, num(s.fee) - num(s.discount)), 0)), 'red'),
-        pill(n(sum(db.charges.filter(x => x.month === month && x.kind !== 'Arrears' && rolls.has(x.roll)), 'amount')), 'red'),
-        pill(n(sum(db.fees.filter(x => x.month === month && rolls.has(x.roll)), 'amount')), 'green'),
-        pill(n(sum(due.filter(x => rolls.has(x.s.roll)), 'due')), 'orange'));
+      const row = [el('b', {textContent:c}), pill(l.length, 'navy')];
+      if (att) row.push(pill(a.filter(present).length, 'green'), pill(a.filter(x => x.status === 'Absent').length, 'red'), pill(a.filter(x => x.status === 'Leave').length, 'orange'));
+      if (withFees) row.push(pill(rs(l.reduce((v, s) => v + Math.max(0, num(s.fee) - num(s.discount)), 0)), 'gray'),
+        pill(rs(sum(db.fees.filter(x => x.month === month && rolls.has(x.roll)), 'amount')), 'green'), pill(rs(sum(due.filter(x => rolls.has(x.s.roll)), 'due')), 'orange'));
       return row;
     });
     extra.push(panel('Class Overview', rows.length ? table(heads, rows) : p('Add students to see classes here.')));
   }
   const upcoming = db.events.filter(e => e.date >= day).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
   const notices = [...db.notices].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
-  extra.push(panel('Upcoming Events and Holidays', table(['Date','Event','Type'], upcoming.map(e => [e.date, e.name, e.type]))),
-    panel('Notices', table(['Date','Heading','Message'], notices.map(x => [x.date, x.name, x.detail]))));
+  if (upcoming.length) extra.push(panel('Upcoming Events and Holidays', table(['Date','Event','Type'], upcoming.map(e => [e.date, e.name, e.type]))));
+  if (notices.length) extra.push(panel('Notices', table(['Date','Heading','Message'], notices.map(x => [x.date, x.name, x.detail]))));
+
+  const hide = el('button', {type:'button', className:'hidebtn', textContent:hideAmounts ? 'Show amounts' : 'Hide amounts', onclick:() => {
+    hideAmounts = !hideAmounts;
+    try { localStorage.setItem('hideAmounts', hideAmounts ? '1' : '0'); } catch {}
+    show('Dashboard');
+  }});
 
   // keep what was typed in the search box when new data arrives
   refresh = () => {
@@ -1261,8 +1460,9 @@ function dashboard(){
     const box = $('main').querySelector('.dash input[type=search]');
     if (box && typed){ box.value = typed; box.oninput(); if (focused) box.focus(); }
   };
-  return [el('div', {className:'dash'}, el('div', {className:'dsearch'}, ...(canRead('students') ? [search, found] : [])), bar,
-    el('div', {className:'tiles'}, ...tiles), el('div', {className:'panels'}, ...panels), ...extra)];
+  return [el('div', {className:'dash'}, top, found, banners, quickRow, ...(stars.length ? [el('div', {className:'starrow'}, ...stars)] : []),
+    ...(cards.length ? [el('div', {className:'sechead'}, el('h4', {textContent:'INCOME AND EXPENSES'}), hide), el('div', {className:'mcards'}, ...cards)] : []),
+    ...(ratios.length ? [el('div', {className:'rcards'}, ...ratios)] : []), el('div', {className:'sections'}, ...sections), ...extra)];
 }
 function reports(){
   const month = el('input', {type:'month', value:today().slice(0, 7), onchange:() => draw()});
@@ -2278,11 +2478,11 @@ function menu(name){
     if (!allowed(x)) return;
     if (heading && !group){
       const title = heading;
-      group = el('details', {open:title === openGroup}, el('summary', {textContent:title}));
+      group = el('details', {open:title === openGroup}, el('summary', {}, menuIcon(title), title));
       group.ontoggle = () => { if (group && title) openGroup = title; };
       items.push(group);
     }
-    const b = el('button', {textContent:x[0], className:x[0] === name ? 'on' : '', onclick:() => show(x[0])});
+    const b = el('button', {className:x[0] === name ? 'on' : '', onclick:() => show(x[0])}, ...(group ? [] : [menuIcon(x[0])]), x[0]);
     if (group){ group.append(b); if (x[0] === name) group.open = true; } else items.push(b);
   });
   return items;
@@ -2318,7 +2518,7 @@ function show(name, prefill, fromBack){
   $('title').textContent = school().name;
   $('main').replaceChildren(el('div', {className:'printhead'}, el('b', {textContent:school().name}), el('div', {textContent:[school().address, school().phone ? 'Phone: ' + school().phone : ''].filter(Boolean).join(' | ')})), ...PAGES.find(x => x[0] === name)[2](prefill));
   $('nav').className = '';
-  $('nav').replaceChildren(el('div', {className:'brand', textContent:'AL-FAJAR'}), ...menu(name),
+  $('nav').replaceChildren(el('div', {className:'brand'}, el('img', {src:LOGO, alt:''}), el('div', {}, 'AL-FAJAR', el('small', {textContent:role.charAt(0).toUpperCase() + role.slice(1) + (school().year ? ' · ' + school().year : '')}))), ...menu(name),
     el('button', {textContent:'Logout', onclick:() => auth.signOut().then(() => location.reload())}));
 }
 $('menu').onclick = () => {
