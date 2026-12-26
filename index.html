@@ -274,6 +274,7 @@ header{background:#0d3b7a}nav{background:#0d3b7a}nav button.on,nav button:hover{
 @media print{.sheet4{max-width:none;margin:0;gap:2.5mm;overflow:visible;break-after:page}.sheet4:last-child{break-after:auto}.fv{min-width:0}main:has(.fv) .printhead,main:has(.fv) h2,main:has(.fv) .card{display:none}main:has(.fv){padding:0}.fv{line-height:1.15}.fmain,.fstub{padding-top:3px;padding-bottom:3px}.fhead img{width:28px;height:28px}.fstub .fhead img{width:22px;height:22px}.fphoto{width:30px;height:36px}.fmeta{margin:1px 0}.fbox{padding:1px 6px;gap:0 14px}.fmoney{margin:2px 0}.fmoney table td{padding:0 5px}.fline{min-height:0}.fline b{min-height:11px}.fstub .fline{margin-top:0}}
 .picker{max-height:230px;overflow-y:auto;border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;margin:6px 0}.picker label{display:block;padding:5px 0;border-bottom:1px solid #eef2f7;font-size:14px}.picker input{width:18px;height:18px;vertical-align:middle}
 .stupick{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;margin:4px 0}.stupick select,.stupick input{width:100%;box-sizing:border-box;margin:0}.sturow{display:grid;grid-template-columns:minmax(110px,1fr) 2fr;gap:6px}.stupick small{color:#475569}
+.sturesults{max-height:260px;overflow-y:auto}.sturesults button{display:block;width:100%;text-align:left;background:#fff;color:#111;border:1px solid #cbd5e1;border-radius:6px;padding:7px 10px;margin:3px 0;cursor:pointer;font:inherit}.sturesults button b{display:block}.sturesults button span{font-size:12px;color:#475569}.sturesults button.on{border:2px solid #15803d;background:#dcfce7}
 </style>
 </head>
 <body>
@@ -385,25 +386,37 @@ function studentSelect(list, onchange){
   const select = el('select', {onchange}, el('option', {value:'', textContent:'Select student'}));
   const cls = el('select', {title:'Class'}, ...options(['All classes', ...[...new Set(list.map(classOf))].sort((a, b) => a.localeCompare(b, undefined, {numeric:true}))]));
   const search = el('input', {type:'search', placeholder:'Type name, father or admission no...'});
-  const found = el('small');
+  const found = el('small'), results = el('div', {className:'sturesults'});
+  // every match is listed with father name and class; tap one to choose it
+  const listMatches = shown => {
+    const q = search.value.trim();
+    results.replaceChildren(...(q ? shown.slice(0, 50) : []).map(s => el('button', {type:'button', className:select.value === s.roll ? 'on' : '',
+      onclick:() => { select.value = s.roll; listMatches(shown); select.onchange?.(); }},
+      el('b', {textContent:s.name}), el('span', {textContent:'Father: ' + (s.father || '-') + ' | Class: ' + classOf(s) + ' | Adm No: ' + s.roll}))));
+  };
   const fill = () => {
     const q = search.value.trim().toLowerCase(), chosen = select.value;
+    const inName = s => String(s.name).toLowerCase().includes(q);
     const shown = list.filter(s => (cls.value === 'All classes' || classOf(s) === cls.value) && (!q || [s.name, s.father, s.roll].join(' ').toLowerCase().includes(q)));
+    if (q) shown.sort((a, b) => inName(b) - inName(a)); // students whose own name matches come first
     select.replaceChildren(el('option', {value:'', textContent:'Select student'}),
       ...shown.map(s => el('option', {value:s.roll, textContent:s.name + ' (' + s.roll + ') - ' + classOf(s) + (s.father ? ' - s/o ' + s.father : '')})));
     select.value = shown.some(s => s.roll === chosen) ? chosen : '';
     found.textContent = shown.length + ' student(s) found';
     if (q && shown.length === 1) select.value = shown[0].roll;
+    listMatches(shown);
     if (select.value !== chosen) select.onchange?.();
   };
+  select.addEventListener('change', () => results.querySelectorAll('button').forEach(b => b.classList.remove('on')));
   cls.onchange = () => fill();
   search.oninput = fill;
   search.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
   fill();
-  const box = el('div', {className:'stupick noprint'}, el('div', {className:'sturow'}, cls, search), select, found);
+  const box = el('div', {className:'stupick noprint'}, el('div', {className:'sturow'}, cls, search), found, results, select);
   Object.defineProperties(box, {
     value:{get:() => select.value, set:v => {
       if (!v){ search.value = ''; fill(); select.value = ''; return; }
+      results.replaceChildren();
       if (![...select.options].some(o => o.value === v)){ search.value = ''; cls.value = 'All classes'; fill(); }
       select.value = v;
     }},
