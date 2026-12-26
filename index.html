@@ -121,6 +121,27 @@ th{background:#e8eefb;color:#14254a}
 .idrows{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;text-align:left;padding:4px 14px;font-size:12px}
 .idfoot{background:#2e8b3e;color:#fff;font-size:10px;padding:5px;margin-top:6px}
 .idsign{text-align:right;padding:14px 14px 0;font-size:10px}
+label select{margin:4px}
+.design.paper{border-color:var(--c1);outline-color:var(--c2)}
+.design .head{border-color:var(--c1)}.design .head h2,.design .summary b,.design .idname{color:var(--c1)}
+.design .doctitle{background:var(--c1);border-color:var(--c2)}
+.design th{background:color-mix(in srgb,var(--c1) 12%,white);color:var(--c1)}
+.design .summary div,.design .photobox{border-color:var(--c1)}
+.design .idtop{background:var(--c1);border-color:var(--c2)}.design .idfoot{background:var(--c1)}.design .idrole{background:var(--c2);color:#fff}
+.idcard.design{border:2px solid var(--c1)}
+.idpair{display:flex;gap:6px;align-items:stretch;break-inside:avoid;flex-wrap:wrap}
+.idpair .idcard{display:flex;flex-direction:column}.idpair .idrole{align-self:center}.idpair .idfoot{margin-top:auto}
+.idrules{font-size:10px;padding:0 12px;color:#334155}.idback .idrows{padding-top:12px}
+.paper.design.pat-ornate{border:10px double var(--c1);outline:3px solid var(--c2);outline-offset:-18px;padding:30px;
+  background:linear-gradient(135deg,var(--c2) 28px,#0000 28px),linear-gradient(225deg,var(--c2) 28px,#0000 28px),linear-gradient(45deg,var(--c2) 28px,#0000 28px),linear-gradient(315deg,var(--c2) 28px,#fff 28px)}
+.paper.design.pat-ornate{background:linear-gradient(135deg,var(--c2) 28px,#0000 29px) top left/50% 50% no-repeat,linear-gradient(225deg,var(--c2) 28px,#0000 29px) top right/50% 50% no-repeat,linear-gradient(45deg,var(--c2) 28px,#0000 29px) bottom left/50% 50% no-repeat,linear-gradient(315deg,var(--c2) 28px,#0000 29px) bottom right/50% 50% no-repeat,#fff}
+.design.pat-dotted{background-color:#fff;background-image:radial-gradient(color-mix(in srgb,var(--c2) 35%,white) 1.5px,#0000 2px);background-size:16px 16px}
+.paper.design.pat-dotted{border:6px dotted var(--c1);outline:2px solid var(--c2)}
+.paper.design.pat-striped{border:14px solid var(--c1);border-image:repeating-linear-gradient(45deg,var(--c1) 0 10px,var(--c2) 10px 20px) 14;outline:2px solid var(--c1)}
+.idcard.design.pat-striped{border:6px solid var(--c1);border-image:repeating-linear-gradient(45deg,var(--c1) 0 6px,var(--c2) 6px 12px) 6;border-radius:0}
+.design.pat-color{background:linear-gradient(var(--c1),var(--c1)) top/100% 16px no-repeat,linear-gradient(var(--c2),var(--c2)) left 0 top 16px/100% 6px no-repeat,linear-gradient(var(--c1),var(--c1)) bottom/100% 16px no-repeat,linear-gradient(var(--c2),var(--c2)) left 0 bottom 16px/100% 6px no-repeat,#fff}
+.paper.design.pat-color{padding-top:36px;padding-bottom:36px;outline:none}
+.idcard.design.pat-ornate{border:5px double var(--c1)}
 @media(max-width:700px){#title{font-size:15px}#me span.who{display:none}#me{padding:3px}.info{flex-direction:column-reverse;align-items:center}.info dl{grid-template-columns:auto 1fr;width:100%}.summary{grid-template-columns:1fr 1fr}.paper{padding:16px}}
 @media print{@page{size:A4;margin:10mm}.info{flex-direction:row}.info dl{grid-template-columns:auto 1fr auto 1fr}.summary{grid-template-columns:repeat(4,1fr)}.idgrid{justify-content:center}}
 </style>
@@ -450,7 +471,7 @@ function profile(s){
   if (canRead('fees')) parts.push(card(h3('Fee Ledger'), table(['Date','Type','Month','Amount'], db.fees.filter(f => f.roll === s.roll).map(f => [f.date, f.kind || 'Tuition', f.month, money(f.amount)]))));
   if (canRead('marks')) parts.push(card(h3('Marks'), table(['Exam','Subject','Obtained','Total'], db.marks.filter(m => m.roll === s.roll).map(m => [m.exam, m.subject, m.got, m.total]))));
   if (canRead('discipline')) parts.push(card(h3('Welfare & Discipline'), table(['Date','Type','Details'], db.discipline.filter(x => x.roll === s.roll).map(x => [x.date, x.type, x.detail]))));
-  const showCard = () => $('main').replaceChildren(el('div', {className:'idgrid'}, idCard(s)), printButton(), button('Back', () => show('Students'), 'gray noprint'));
+  const showCard = () => $('main').replaceChildren(el('div', {className:'idgrid'}, idPair(s, false, designer(() => 'id', () => {}))), printButton(), button('Back', () => show('Students'), 'gray noprint'));
   $('main').replaceChildren(...parts, printButton(), button('ID Card', showCard, 'noprint'), button('Back', () => show('Students'), 'gray noprint'));
 }
 
@@ -754,7 +775,7 @@ function words(n){
 }
 const inWords = v => words(Math.floor(v)) + (v % 1 ? ' point ' + String(Math.round((v % 1) * 100) / 100).slice(2).split('').map(d => words(Number(d))).join(' ') : '');
 
-function classPicker(exams, build, title){
+function classPicker(exams, build, title, extra){
   const cls = el('select', {className:'noprint', onchange:() => { fill(); draw(); }}, ...options(classes(), 'Select class'));
   const exam = el('select', {className:'noprint', onchange:() => draw()}, ...options(exams, 'Select exam'));
   const who = el('select', {className:'noprint', onchange:() => draw()});
@@ -770,13 +791,15 @@ function classPicker(exams, build, title){
   }
   fill();
   draw();
-  return [h2(title), card(cls, exam, who, printButton()), out];
+  return [h2(title), card(cls, exam, who, ...(extra ? [extra(draw)] : []), printButton()), out];
 }
 
 function dmc(exams = examNames(), title = 'DMC'){
+  let redraw = () => {};
+  const design = designer(() => 'dmc', () => redraw());
   return classPicker(exams, (cls, exam, members) => {
     const all = results(cls, exam), pass = num(school().passMark);
-    return all.filter(r => members.some(s => s.roll === r.s.roll)).map(r => el('div', {className:'paper dmc'},
+    return all.filter(r => members.some(s => s.roll === r.s.roll)).map(r => design.apply(el('div', {className:'paper dmc'},
       el('img', {className:'watermark', src:LOGO, alt:''}),
       letterhead('Detailed Marks Certificate'),
       p('Examination: ' + exam + (school().year ? ' | Session: ' + school().year : '') + ' | Date of issue: ' + today()),
@@ -789,8 +812,8 @@ function dmc(exams = examNames(), title = 'DMC'){
         .map(([a, b]) => el('div', {}, a, el('b', {textContent:b})))),
       p('Marks in words: ' + inWords(r.got) + ' | Result: ' + (r.passed ? 'PASS' : 'FAIL')),
       el('small', {textContent:'Grades: A+ 80% and above, A 70-79, B 60-69, C 50-59, D ' + pass + '-49, F below ' + pass + '.'}),
-      p(school().dmcNote || ''), signs('Class Teacher', 'Controller of Examinations', 'Principal')));
-  }, title);
+      p(school().dmcNote || ''), signs('Class Teacher', 'Controller of Examinations', 'Principal'))));
+  }, title, draw => { redraw = draw; return design.bar; });
 }
 
 function slips(){
@@ -821,12 +844,13 @@ function awardList(){
 function idCards(staff){
   const cls = el('select', {className:'noprint', onchange:() => draw()}, ...options(classes(), 'Select class'));
   const out = el('div', {className:'idgrid'});
+  const design = designer(() => 'id', () => draw());
   function draw(){
     const list = staff ? db.staff.filter(x => x.status !== 'Left') : active().filter(s => classOf(s) === cls.value);
-    out.replaceChildren(...(list.length ? list.map(x => idCard(x, staff)) : [p(staff ? 'Add employees first.' : 'Choose a class.')]));
+    out.replaceChildren(...(list.length ? list.map(x => idPair(x, staff, design)) : [p(staff ? 'Add employees first.' : 'Choose a class.')]));
   }
   draw();
-  return [h2(staff ? 'Employee ID Cards' : 'Student ID Cards'), card(...(staff ? [] : [cls]), printButton()), out];
+  return [h2(staff ? 'Employee ID Cards' : 'Student ID Cards'), card(...(staff ? [] : [cls]), design.bar, p('Front and back print side by side. Cut and fold, or stick them together.'), printButton()), out];
 }
 
 // ---------- Certificates ----------
@@ -838,6 +862,7 @@ function certificates(start){
   const event = el('input', {className:'noprint', placeholder:'Game / event and position', oninput:() => draw()});
   const serial = el('input', {placeholder:'Serial No', className:'noprint', oninput:() => draw()});
   const out = el('div');
+  const design = designer(() => kind.value, () => draw(), () => CERT_DEFAULTS[kind.value] || ['Navy & Gold','Classic']);
   const forStaff = () => kind.value === 'Experience Certificate';
   function fill(){
     who.replaceChildren(el('option', {value:'', textContent:forStaff() ? 'Select staff' : 'Select student'}),
@@ -860,11 +885,12 @@ function certificates(start){
       'Transfer Certificate': () => 'This is to certify that ' + id + ', of class ' + classOf(s) + ', is permitted to transfer to another school.' + born,
       'Bonafide Certificate': () => 'This is to certify that ' + id + ', is a bonafide student of class ' + classOf(s) + ' at this school.' + born
     }[kind.value]();
-    out.replaceChildren(el('div', {className:'paper cert'}, letterhead(kind.value), p('Serial No: ' + (serial.value || '______') + '    |    Date: ' + today()), el('div', {className:'body', textContent:text}), p(school().certNote || ''), signs('Prepared By', 'School Stamp', school().signatory || 'Principal')));
+    out.replaceChildren(design.apply(el('div', {className:'paper cert'}, letterhead(kind.value), p('Serial No: ' + (serial.value || '______') + '    |    Date: ' + today()), el('div', {className:'body', textContent:text}), p(school().certNote || ''), signs('Prepared By', 'School Stamp', school().signatory || 'Principal'))));
   }
   fill();
   draw();
-  return [h2('Certificates'), card(kind, who, event, serial, printButton(), out)];
+  kind.addEventListener('change', () => { design.reset(); draw(); });
+  return [h2('Certificates'), card(kind, who, event, serial, design.bar, printButton(), out)];
 }
 
 // ---------- Dashboard, reports, settings, backup ----------
@@ -979,7 +1005,7 @@ function myProfile(){
   };
   const reset = () => auth.sendPasswordResetEmail(auth.currentUser.email).then(() => alert('Password reset link sent to your email.')).catch(fail);
   return [h2('My Profile'), card(el('div', {className:'center'}, avatar(true), h3(myName()), p(auth.currentUser.email), el('span', {className:'idrole', textContent:role.toUpperCase()}))),
-    card(h3('Edit profile'), name, photoPicker(hidden), p('Your profile photo is saved on this device only.'), button('Save profile', save), button('Change password', reset, 'gray'))];
+    card(h3('Edit profile'), name, photoPicker(hidden), p('Your profile photo is saved on this device only.'), button('Save profile', save), button('Send password reset email', reset, 'gray')), accountSettings()];
 }
 $('me').onclick = () => show('My Profile');
 
@@ -1502,6 +1528,70 @@ function importPage(){
       ...(skipped.length ? [h3('Skipped rows'), table(['Excel row','Name','Reason'], skipped.slice(0, 50))] : []));
   }
   return [h2('Import Students from Excel'), card(p('Choose your Excel file (.xlsx, .xls or .csv). Nothing is saved until you check the preview and tap Add.'), file, out)];
+}
+
+// ================= Designs for DMC, certificates and ID cards =================
+const THEMES = {'Navy & Gold':['#14254a','#d99e00'], 'Green & Gold':['#14532d','#c99700'], 'Maroon & Gold':['#7f1d1d','#c99700'],
+  'Purple & Silver':['#4c1d95','#8b95a7'], 'Teal & Orange':['#0f5e63','#e8760c'], 'Royal Blue & Red':['#1d4ed8','#c81e1e'], 'Black & Gold':['#111111','#b8860b']};
+const PATTERNS = ['Classic','Ornate','Dotted','Striped Border','Color Bands'];
+const CERT_DEFAULTS = {'Birth Certificate':['Teal & Orange','Dotted'], 'Sports Certificate':['Royal Blue & Red','Striped Border'], 'Character Certificate':['Maroon & Gold','Ornate'],
+  'School Leaving Certificate':['Navy & Gold','Ornate'], 'Experience Certificate':['Green & Gold','Color Bands']};
+function designer(kind, redraw, fallback = () => ['Navy & Gold','Classic']){
+  let chosen = false;
+  const theme = el('select', {title:'Colour'}, ...options(Object.keys(THEMES)));
+  const pattern = el('select', {title:'Pattern'}, ...options(PATTERNS));
+  const key = () => kind();
+  const sync = () => {
+    const saved = school().designs?.[key()];
+    if (!chosen) [theme.value, pattern.value] = saved || fallback();
+  };
+  theme.onchange = pattern.onchange = () => { chosen = true; redraw(); };
+  const save = () => { put('settings', {...school(), id:'school', designs:{...school().designs, [key()]:[theme.value, pattern.value]}}); chosen = false; alert('Design saved.'); };
+  const bar = el('div', {className:'noprint'}, el('label', {}, 'Colour ', theme), el('label', {}, 'Pattern ', pattern), ...(role === 'admin' ? [button('Save design', save, 'gray')] : []));
+  const apply = node => {
+    sync();
+    const [c1, c2] = THEMES[theme.value] || THEMES['Navy & Gold'];
+    node.style.setProperty('--c1', c1);
+    node.style.setProperty('--c2', c2);
+    node.classList.add('design', 'pat-' + pattern.value.split(' ')[0].toLowerCase());
+    return node;
+  };
+  return {bar, apply, reset:() => chosen = false};
+}
+function idPair(x, staff, design){
+  const front = idCard(x, staff), st = school();
+  const rows = staff ? [['Department', x.department], ['Qualification', x.qualification], ['Phone', x.phone]]
+    : [['Date of Birth', x.dob], ['B-Form No', x.bform], ['Guardian Phone', x.phone], ['Address', x.address]];
+  const back = el('div', {className:'idcard center idback'},
+    el('div', {className:'idtop'}, el('img', {src:LOGO, alt:''}), el('span', {textContent:st.name})),
+    el('div', {className:'idrows'}, ...rows.flatMap(([a, b]) => [el('span', {textContent:a}), el('b', {textContent:b || '-'})])),
+    el('div', {className:'idrules'}, p('This card is school property. It must be carried daily and cannot be transferred.'),
+      p('If found, please return it to: ' + [st.name, st.address, st.phone].filter(Boolean).join(', '))),
+    el('div', {className:'idsign', textContent:'______________  Principal'}),
+    el('div', {className:'idfoot', textContent:st.idValid ? 'Valid until ' + st.idValid : st.year ? 'Session ' + st.year : 'Identity Card'}));
+  return el('div', {className:'idpair'}, design.apply(front), design.apply(back));
+}
+function accountSettings(){
+  const field = (type, placeholder) => el('input', {type, placeholder, autocomplete:type === 'password' ? 'new-password' : 'off'});
+  const current = field('password', 'Current password');
+  current.autocomplete = 'current-password';
+  const pass1 = field('password', 'New password (8+ characters)'), pass2 = field('password', 'Repeat new password'), email = field('email', 'New email address');
+  const confirmUser = () => auth.currentUser.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(auth.currentUser.email, current.value));
+  const explain = e => alert(/wrong-password|invalid-credential|invalid-login/.test(e.code || e.message) ? 'Current password is wrong.' : 'Could not change: ' + e.message);
+  const changePassword = async () => {
+    if (!current.value) return alert('Type your current password first.');
+    if (pass1.value.length < 8 || pass1.value !== pass2.value) return alert('New passwords must match and have at least 8 characters.');
+    try { await confirmUser(); await auth.currentUser.updatePassword(pass1.value); current.value = pass1.value = pass2.value = ''; alert('Password changed.'); }
+    catch (e) { explain(e); }
+  };
+  const changeEmail = async () => {
+    if (!current.value) return alert('Type your current password first.');
+    if (!email.validity.valid || !email.value) return alert('Type a valid new email.');
+    try { await confirmUser(); await auth.currentUser.verifyBeforeUpdateEmail(email.value.trim()); current.value = ''; alert('Open the link sent to ' + email.value.trim() + '. Your email changes after that. Then log in with the new email.'); }
+    catch (e) { explain(e); }
+  };
+  return card(h3('Change password or email'), current, el('div', {}, pass1, pass2, button('Change password', changePassword)),
+    el('div', {}, email, button('Change email', changeEmail)));
 }
 
 // ================= Menu: [name, data needed, view, needs write] =================
