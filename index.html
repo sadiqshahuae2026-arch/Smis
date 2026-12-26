@@ -338,6 +338,10 @@ nav summary:hover{background:#2c2c2f}
 .bars{gap:3px}.bargroup{min-width:0}.bargroup small{font-size:8.5px}
 @media(max-width:700px){.bargroup small{writing-mode:vertical-rl;transform:rotate(180deg)}}
 .soft:not(.wide) .bargroup small{writing-mode:vertical-rl;transform:rotate(180deg)}
+.formcard{padding:0;overflow:hidden}.formcard>h3{margin:0;background:#1677ff;color:#fff;padding:13px 16px;font-size:15px}
+form.noprint.labelled{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;padding:16px;align-items:end}
+form.labelled>label{display:flex;flex-direction:column;gap:4px;width:100%;font-size:13px;font-weight:700}
+form.labelled input,form.labelled select{width:100%;box-sizing:border-box;margin:0;font-weight:400}
 </style>
 </head>
 <body>
@@ -520,7 +524,10 @@ const MODULES = {
     ['gender','Gender','select',['Male','Female']],['dob','Date of Birth','date'],['bform','B-Form No'],['phone','Guardian Phone','tel'],['address','Address'],['previous','Previous School'],
     ['admitted','Admission Date','date'],['fee','Monthly Fee','number'],['discount','Monthly Discount','number'],['route','Transport Route'],['feeStatus','Fee Status'],['cnic','CNIC'],['bloodGroup','Blood Group'],['level','Study Level'],['admStatus','Admission Status'],['photo','Photo','photo'],['status','Status','select',['Active','Left','Struck Off','Transferred','Graduated']],['notes','Notes']]},
   enquiries: {title:'Admissions', fields:[['date','Enquiry Date*','date'],['name','Child Name*'],['father','Father Name*'],['phone','Phone*','tel'],['cls','Class Wanted*'],['test','Test / Interview Result'],['score','Test Score','number'],['documents','Documents','select',['Pending','Complete']],['status','Status','select',['New','Follow-up','Test Passed','Admitted','Rejected']],['notes','Notes']]},
-  staff: {title:'Staff', fields:[['name','Name*'],['post','Designation*'],['department','Department'],['salaryType','Salary Type'],['phone','Phone','tel'],['qualification','Qualification'],['joined','Joining Date','date'],['salary','Monthly Salary','number'],['subjects','Classes / Subjects'],['status','Status','select',['Active','Left']],['photo','Photo','photo']]},
+  staff: {title:'Staff', heading:'Employee', labelled:true, show:['name','post','department','phone','salary','status'], fields:[['name','Employee Name*'],['gender','Gender','select',['Male','Female']],['address','Address'],['regNo','Username / Reg No'],
+    ['assignClass','Assign Class'],['department','Department'],['post','Position / Role*'],['bloodGroup','Blood Group','select',['','A+','A-','B+','B-','AB+','AB-','O+','O-']],['dob','Date of Birth','date'],['joined','Joining Date','date'],
+    ['father','Father Name'],['experience','Experience'],['qualification','Qualification'],['cnic','CNIC'],['phone','Cell','tel'],['email','Email','email'],['salaryType','Salary Type'],['salary','Monthly Salary','number'],['subjects','Subjects'],
+    ['status','Status','select',['Active','Left']],['photo','Employee Image','photo']]},
   fees: {title:'Fees', fields:[['roll','Student*','student'],['kind','Fee Type','select',() => feeKinds()],['month','Month*','month'],['amount','Amount Paid*','number'],['date','Payment Date*','date'],['method','Method','select',['Cash','Bank','Online']]]},
   expenses: {title:'Expenses', fields:[['date','Date*','date'],['category','Category','select',['Salary','Rent','Utilities','Stationery','Maintenance','Transport','Other']],['detail','Detail*'],['amount','Amount*','number']]},
   marks: {title:'Marks List', fields:[['roll','Student*','student'],['exam','Exam*'],['subject','Subject*'],['got','Obtained*','number'],['total','Total*','number']]},
@@ -544,7 +551,9 @@ function register(key, prefill){
   const {title, list:listName, coll = key} = MODULES[key];
   const fields = MODULES[key].fields.map(([f, l, t, c]) => [f, l, t, typeof c === 'function' ? c() : c]);
   const source = () => listName ? setup(listName) : db[coll];
-  const columns = fields.filter(f => f[2] !== 'photo');
+  const {show:only, labelled, heading} = MODULES[key];
+  const all = fields.filter(f => f[2] !== 'photo');
+  const columns = only ? all.filter(f => only.includes(f[0])) : all;
   const heads = columns.map(f => f[1].replace('*', ''));
   let editing = null;
   const inputs = {};
@@ -560,7 +569,7 @@ function register(key, prefill){
     else if (type === 'select') input = el('select', {}, ...options(choices));
     else input = el('input', {type, placeholder:hint, ...(type === 'number' ? {min:0, step:'any'} : {})});
     input.required = required;
-    const from = {cls:'classes', section:'sections', subject:'subjects', exam:'examgroups', post:'positions', department:'departments', salaryType:'salarytypes', room:'dsdata'}[f];
+    const from = {assignClass:'classes', cls:'classes', section:'sections', subject:'subjects', exam:'examgroups', post:'positions', department:'departments', salaryType:'salarytypes', room:'dsdata'}[f];
     if (from && !MODULES[key].list && input.tagName === 'INPUT'){
       const id = 'dl-' + key + '-' + f;
       input.setAttribute('list', id);
@@ -568,8 +577,10 @@ function register(key, prefill){
     }
     input.title = hint;
     inputs[f] = input;
-    form.append(type === 'photo' ? photoPicker(input) : ['date','month','select'].includes(type) ? el('label', {}, hint + ' ', input) : input);
+    form.append(type === 'photo' ? photoPicker(input) : labelled ? el('label', {}, label.replace('*', ' *'), input) : ['date','month','select'].includes(type) ? el('label', {}, hint + ' ', input) : input);
   });
+  if (inputs.assignClass){ inputs.assignClass.setAttribute('list', 'dl-assign'); form.append(el('datalist', {id:'dl-assign'}, ...options(classes()))); }
+  if (labelled) form.className += ' labelled';
   blank();
   const clear = () => { editing = null; blank(); };
   form.append(el('button', {className:'btn', textContent:'Save'}), button('Clear', clear, 'gray'));
@@ -608,6 +619,7 @@ function register(key, prefill){
     const rows = shown.map(({item, cells}) => {
       const actions = el('span', {className:'noprint'});
       if (key === 'students') actions.append(button('Profile', () => subScreen(() => profile(db.students.find(x => x.id === item.id) || item))));
+      if (key === 'staff') actions.append(button('Profile', () => subScreen(() => staffProfile(db.staff.find(x => x.id === item.id) || item))));
       if (key === 'fees') actions.append(button('Receipt', () => subScreen(() => receipt(item))));
       if (key === 'enquiries' && canWrite('students') && item.status !== 'Admitted') actions.append(button('Admit', () => admit(item)));
       if (key === 'payroll') actions.append(el('b', {textContent:'Net ' + money(netPay(item)) + ' '}), button('Payslip', () => payslip(item)));
@@ -622,8 +634,8 @@ function register(key, prefill){
   if (prefill) Object.entries(prefill).forEach(([f, v]) => { if (inputs[f]) inputs[f].value = v; });
   refresh = draw;
   draw();
-  return [h2(title), ...(canWrite(coll) ? [card(form)] : []), ...(key === 'students' && canWrite(key) ? [promotion(), importer()] : []),
-    card(search, printButton(), button('Excel (CSV)', () => csv(key, heads, shown.map(r => r.cells)), 'noprint'), list)];
+  return [h2(title), ...(canWrite(coll) ? [heading ? el('div', {className:'card formcard noprint'}, el('h3', {textContent:'Add / Update ' + heading}), form) : card(form)] : []), ...(key === 'students' && canWrite(key) ? [promotion(), importer()] : []),
+    card(search, printButton(), button('Excel (CSV)', () => csv(key, all.map(f => f[1].replace('*', '')), shown.map(r => all.map(([f,, type]) => type === 'student' ? studentName(r.item[f]) : (r.item[f] || '')))), 'noprint'), list)];
 }
 
 const used = roll => ['attendance','fees','marks','library','discipline','hostel'].some(k => db[k].some(x => x.roll === roll));
@@ -2407,6 +2419,15 @@ function accountSettings(){
   };
   return card(h3('Change password or email'), current, el('div', {}, pass1, pass2, button('Change password', changePassword)),
     el('div', {}, email, button('Change email', changeEmail)));
+}
+
+function staffProfile(x){
+  refresh = () => {};
+  const rows = MODULES.staff.fields.filter(f => !['photo','name'].includes(f[0]) && (canRead('payroll') || !['salary','salaryType'].includes(f[0])))
+    .map(([f, l]) => [l.replace('*', ''), x[f] || '-']);
+  $('main').replaceChildren(el('div', {className:'paper'}, letterhead('Employee Profile'),
+    el('div', {className:'info'}, el('div', {style:'flex:1'}, el('h2', {textContent:x.name}), el('b', {textContent:x.post || ''})), photoBox(x)),
+    table(['Detail','Value'], rows), signs('Employee','Principal')), printButton(), button('Back', () => history.back(), 'gray noprint'));
 }
 
 // ================= Menu: [name, data needed, view, needs write] =================
