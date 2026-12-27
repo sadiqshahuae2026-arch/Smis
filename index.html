@@ -56,7 +56,7 @@ nav h4{color:#93c5fd;margin:12px 18px 4px;font-size:11px;text-transform:uppercas
 .tick,.tickbar input,.sheettick input{width:22px!important;height:22px;margin:0 6px 0 0;vertical-align:middle;flex:none}
 .tickbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:8px 0}
 .sheettick{display:block;grid-column:1/-1;font-weight:600;padding:8px 0}
-tr.ticked td{background:#fff3c4}
+tr.ticked td,.picker label.on{background:#fff3c4}
 @media print{tr.skip,.paper.skip,.idpair.skip{display:none!important}tr.ticked td{background:none}}
 @media(prefers-reduced-motion:reduce){.cube{animation:none}}
 body{background:#f4f6f9;color:#111827;font-family:Arial,sans-serif}
@@ -953,14 +953,20 @@ function vouchers(){
   const search = el('input', {type:'search', placeholder:'Search name, father or admission no...', oninput:() => list()});
   const names2 = el('div', {className:'picker'}), count = el('b'), out = el('div');
   let listed = [];
-  const selectAll = button('Select all shown', () => { listed.forEach(s => chosenStudents.add(s.id)); list(); draw(); });
+  const all = el('input', {type:'checkbox', onchange:() => { listed.forEach(s => all.checked ? chosenStudents.add(s.id) : chosenStudents.delete(s.id)); list(); draw(); }});
+  const allBar = el('div', {className:'tickbar noprint'}, el('label', {}, all, ' Select all'));
+  const syncAll = () => {
+    const n = listed.filter(s => chosenStudents.has(s.id)).length;
+    all.checked = n > 0 && n === listed.length; all.indeterminate = n > 0 && n < listed.length;
+  };
   function list(){
     const q = search.value.trim().toLowerCase();
     const found = active().filter(s => (!cls.value || cls.value === 'All classes' || classOf(s) === cls.value) && (!q || [s.name, s.father, s.roll].join(' ').toLowerCase().includes(q)));
-    listed = q || (cls.value && cls.value !== 'All classes') ? found : [];
-    names2.replaceChildren(...(q || (cls.value && cls.value !== 'All classes') ? found.map(s => el('label', {},
-      el('input', {type:'checkbox', checked:chosenStudents.has(s.id), onchange:e => { e.target.checked ? chosenStudents.add(s.id) : chosenStudents.delete(s.id); draw(); }}),
-      ' ' + s.name + ' s/o ' + (s.father || '-') + ' | ' + classOf(s) + ' | ' + s.roll)) : [p('Choose a class or type a name to see students.')]));
+    listed = found;
+    names2.replaceChildren(...(found.length ? found.map(s => el('label', {className:chosenStudents.has(s.id) ? 'on' : ''},
+      el('input', {type:'checkbox', className:'tick', checked:chosenStudents.has(s.id), onchange:e => { e.target.checked ? chosenStudents.add(s.id) : chosenStudents.delete(s.id); e.target.parentElement.className = e.target.checked ? 'on' : ''; syncAll(); draw(); }}),
+      ' ' + s.name + ' s/o ' + (s.father || '-') + ' | ' + classOf(s) + ' | ' + s.roll)) : [p('No student found.')]));
+    syncAll();
   }
   function draw(){
     count.textContent = chosenStudents.size ? chosenStudents.size + ' student(s) chosen' : 'No student chosen: the whole class with fees due is shown';
@@ -971,7 +977,7 @@ function vouchers(){
     out.replaceChildren(...(rows.length ? fourUp(rows.map(({s, current, arrears}) => feeVoucher({s, roll:s.roll, month:month.value, no:voucherNo(s.roll, month.value), arrears, fine:0, fee:current})))
       : [p('Tick the students you want, or choose a class.')]));
   }
-  refresh = draw;
+  refresh = () => { list(); draw(); };
   list();
   draw();
   const classFee = el('input', {type:'number', min:0, placeholder:'Monthly fee'});
@@ -980,7 +986,7 @@ function vouchers(){
     if (!list.length || classFee.value === '') return alert('Choose a class and type the fee.');
     if (confirm('Set monthly fee ' + classFee.value + ' for ' + list.length + ' student(s) of ' + cls.value + '?')){ list.forEach(s => put('students', {...s, fee:classFee.value})); draw(); }
   };
-  return [h2('Fee Vouchers'), card(cls, month, search, names2, el('div', {}, count, ' ', selectAll, ' ', button('Clear chosen', () => { chosenStudents.clear(); list(); draw(); }, 'gray')), printButton(), ...(canWrite('students') ? [el('div', {className:'noprint'}, el('b', {textContent:'Class fee setup: '}), classFee, button('Apply to class', setFee))] : [])), out];
+  return [h2('Fee Vouchers'), card(cls, month, search, allBar, names2, el('div', {}, count, ' ', button('Clear chosen', () => { chosenStudents.clear(); list(); draw(); }, 'gray')), printButton(), ...(canWrite('students') ? [el('div', {className:'noprint'}, el('b', {textContent:'Class fee setup: '}), classFee, button('Apply to class', setFee))] : [])), out];
 }
 function cashbook(){
   const month = el('input', {type:'month', value:today().slice(0, 7), onchange:() => draw()});
