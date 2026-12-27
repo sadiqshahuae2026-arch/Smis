@@ -57,6 +57,13 @@ nav h4{color:#93c5fd;margin:12px 18px 4px;font-size:11px;text-transform:uppercas
 .tickbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:8px 0}
 .sheettick{display:block;grid-column:1/-1;font-weight:600;padding:8px 0}
 tr.ticked td,.picker label.on{background:#fff3c4}
+.paper.marksheet{max-width:none;margin:10px 0;padding:8px;background:#fff;color:#000;border:0!important;outline:none!important;box-shadow:none}
+.paper.marksheet::before,.paper.marksheet::after{display:none}.marksheet table th,.marksheet table td{border:1px solid #000!important}
+.marksheet h3{text-align:center;margin:6px 0}.partline{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;font-weight:600;margin:10px 0}
+.marksheet table{width:100%;border-collapse:collapse;font-size:12px}.marksheet th,.marksheet td{border:1.5px solid #000;text-align:center;padding:6px 4px;white-space:normal;overflow-wrap:break-word;color:#000;background:#fff}
+.marksheet th:last-child{width:18%}
+@media screen and (max-width:600px){.marksheet{padding:2px}.marksheet table{font-size:9px}.marksheet th,.marksheet td{padding:4px 1px;font-size:9px;letter-spacing:0;text-transform:none}}
+@media print{.paper.marksheet{padding:0;margin:0}.marksheet tr{break-inside:avoid}.marksheet table{font-size:11px}.marksheet th,.marksheet td{padding:3px 4px}.partline{margin:6px 0}}
 .markpick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}.markpick.two{grid-template-columns:1fr 1fr;gap:40px}
 .markpick label{display:flex;flex-direction:column;gap:4px;font-size:13px;min-width:0}.markpick select{width:100%;min-width:0}
 .bluebar{background:#007bff;color:#fff;padding:12px 14px;border-radius:8px 8px 0 0;font-weight:600;margin-bottom:8px}
@@ -1328,16 +1335,34 @@ function slips(){
 }
 
 function awardList(){
-  const cls = el('select', {className:'noprint', onchange:() => draw()}, ...options(classes(), 'Select class'));
+  const byNumber = (a, b) => String(a).localeCompare(String(b), undefined, {numeric:true});
+  const unique = a => [...new Set(a.filter(Boolean))];
+  const cls = el('select', {onchange:() => { fillSections(); draw(); }}, ...options(unique(active().map(s => s.cls)).sort(byNumber), 'Select Class'));
+  const section = el('select', {onchange:() => draw()});
+  const fillSections = () => section.replaceChildren(...options(unique(active().filter(s => s.cls === cls.value).map(s => s.section)).sort(), 'Select Section'));
+  const TYPES = {'Part A, B, C':['Part A','Part B','Part C'], 'Part A, B':['Part A','Part B'], 'Marks only':[]};
+  const type = el('select', {onchange:() => draw()}, ...options(Object.keys(TYPES), 'Select Type'));
   const out = el('div');
   function draw(){
-    const rows = active().filter(s => classOf(s) === cls.value).map((s, i) => [i + 1, s.rollNo || s.roll, s.name, s.father, '', '']);
-    out.replaceChildren(el('div', {className:'paper dmc', style:'max-width:100%'}, letterhead('AWARD LIST - Class ' + cls.value),
-      p('Exam: ____________  Subject: ____________  Total Marks: ______'),
-      table(['S.No','Roll No','Name','Father','Marks (figures)','Marks (words)'], rows), p('Examiner: ______________')));
+    if (!cls.value || !type.value) return out.replaceChildren(el('p', {className:'noprint', textContent:'Select class and type to make the sheet.'}));
+    const members = active().filter(s => s.cls === cls.value && (!section.value || s.section === section.value))
+      .sort((a, b) => byNumber(a.rollNo || a.roll, b.rollNo || b.roll));
+    if (!members.length) return out.replaceChildren(p('No students in this class and section.'));
+    const parts = TYPES[type.value];
+    const heads = ['S.NO', 'Roll/ID', 'Adm No', 'Name', 'F_Name', ...parts, parts.length ? 'Total Marks' : 'Marks', 'Signature'];
+    const blank = name => el('span', {className:'blankline', textContent:name + ':___________'});
+    out.replaceChildren(el('div', {className:'paper marksheet'},
+      el('h3', {textContent:'Empty Marks Sheet/Award List of ' + [cls.value, section.value].filter(Boolean).join(' ')}),
+      el('div', {className:'partline'}, ...parts.map(x => blank(x + ' Marks')), ...(parts.length ? [el('span', {textContent:'='})] : []), blank('Total Marks')),
+      el('div', {className:'partline'}, blank('Subject'), blank('Exam')),
+      el('table', {}, el('thead', {}, el('tr', {}, ...heads.map(h => el('th', {textContent:h})))),
+        el('tbody', {}, ...members.map((s, n) => el('tr', {}, ...[n + 1, s.rollNo || '', s.roll, s.name, s.father || '', ...parts.map(() => ''), '', ''].map(v => el('td', {textContent:v}))))))));
   }
+  fillSections();
   draw();
-  return [h2('Award List'), card(cls, printButton()), out];
+  const field = (title, control) => el('label', {}, el('b', {textContent:title}), control);
+  return [h2('Empty Marks Sheet'), el('div', {className:'markpick noprint'}, field('Class Selection', cls), field('Section Selection', section), field('Type Selection', type)),
+    printButton(), out];
 }
 
 function idCards(staff){
