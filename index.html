@@ -349,6 +349,8 @@ form.noprint label .photobox{margin:0 0 4px}
 .cel{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:#f7f7f5;border-radius:12px;padding:8px 10px;margin-bottom:6px}
 .cel.now{background:#fde9d6;border:2px solid #e25a00}.cel>span:first-child{font-size:22px}.cel>div{flex:1;min-width:150px}.cel b{display:block;font-size:13px}.cel small{font-size:11px;color:#52525b}
 .cel i{font-style:normal;font-size:11px;font-weight:700;background:#1c1c1e;color:#fff;border-radius:12px;padding:2px 9px;white-space:nowrap}
+.pform{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:8px}
+.pform label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}.pform input,.pform select{width:100%;box-sizing:border-box;margin:0;font-weight:400}
 </style>
 </head>
 <body>
@@ -1577,21 +1579,49 @@ function avatar(big){
   return myPhoto().startsWith('data:image/') ? el('img', {className:cls, src:myPhoto(), alt:'My photo'}) : el('span', {className:cls, textContent:(myName()[0] || '?').toUpperCase()});
 }
 const chip = () => { $('me').style.display = ''; $('me').replaceChildren(avatar(), el('span', {className:'who', textContent:role})); };
+// admin's own details, kept in a "profiles" record that only admins can read
+const PROFILE_FIELDS = [['father','Father Name'],['designation','Designation'],['phone','Cell Number','tel'],['cnic','CNIC'],['dob','Date of Birth','date'],['gender','Gender','select',['','Male','Female']],
+  ['bloodGroup','Blood Group','select',['','A+','A-','B+','B-','AB+','AB-','O+','O-']],['qualification','Qualification'],['experience','Experience'],['joined','Joining Date','date'],['address','Address']];
 function myProfile(){
   const name = el('input', {value:myName(), placeholder:'Your name'});
   const hidden = el('input', {type:'hidden'});
+  const picker = photoPicker(hidden);
+  const full = role === 'admin';
+  const inputs = Object.fromEntries(full ? PROFILE_FIELDS.map(([f, label, type = 'text', choices]) =>
+    [f, type === 'select' ? el('select', {}, ...choices.map(c => el('option', {value:c, textContent:c || 'Select'}))) : el('input', {type, placeholder:label})]) : []);
+  const details = el('div');
+  const doc = () => store.collection('profiles').doc(auth.currentUser.uid);
+  const showDetails = () => {
+    const rows = PROFILE_FIELDS.filter(([f]) => inputs[f]?.value).map(([f, label]) => [label, inputs[f].value]);
+    details.replaceChildren(...(rows.length ? [table(['Detail','Value'], rows)] : []));
+  };
+  // nothing can be saved until the old details have arrived, or they would be wiped
+  const saveButton = button('Save profile', () => save());
+  if (full){
+    saveButton.disabled = true;
+    doc().get().then(snap => {
+      const data = (snap.exists && snap.data()) || {};
+      PROFILE_FIELDS.forEach(([f]) => inputs[f].value = data[f] || '');
+      saveButton.disabled = false;
+      showDetails();
+    }).catch(e => details.replaceChildren(p('Could not load your saved details: ' + e.message)));
+  }
   const save = async () => {
+    if (!name.value.trim()) return alert('Type your name.');
     try {
       await auth.currentUser.updateProfile({displayName:name.value.trim()});
       if (hidden.value) localStorage.setItem(photoKey(), hidden.value);
+      if (full) await doc().set(Object.fromEntries(PROFILE_FIELDS.map(([f]) => [f, inputs[f].value.trim()])));
       chip();
       show('My Profile');
       alert('Profile saved.');
     } catch (e) { alert('Could not save: ' + e.message); }
   };
   const reset = () => auth.sendPasswordResetEmail(auth.currentUser.email).then(() => alert('Password reset link sent to your email.')).catch(fail);
-  return [h2('My Profile'), card(el('div', {className:'center'}, avatar(true), h3(myName()), p(auth.currentUser.email), el('span', {className:'idrole', textContent:role.toUpperCase()}))),
-    card(h3('Edit profile'), name, photoPicker(hidden), p('Your profile photo is saved on this device only.'), button('Save profile', save), button('Send password reset email', reset, 'gray')), accountSettings()];
+  const form = el('div', {className:'pform'}, el('label', {}, 'Name', name),
+    ...(full ? PROFILE_FIELDS.map(([f, label]) => el('label', {}, label, inputs[f])) : []), picker);
+  return [h2('My Profile'), card(el('div', {className:'center'}, avatar(true), h3(myName()), p(auth.currentUser.email), el('span', {className:'idrole', textContent:role.toUpperCase()})), details),
+    card(h3('Edit profile'), form, p('Your profile photo is saved on this device only.'), saveButton, button('Send password reset email', reset, 'gray')), accountSettings()];
 }
 $('me').onclick = () => show('My Profile');
 
