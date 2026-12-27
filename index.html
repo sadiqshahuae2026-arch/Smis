@@ -53,6 +53,11 @@ nav h4{color:#93c5fd;margin:12px 18px 4px;font-size:11px;text-transform:uppercas
 .dmc table th,.dmc table td{border:1px solid #94a3b8;white-space:normal}
 @media(max-width:700px){.wrap{display:block}#menu{display:inline-block}nav{display:none;width:auto;min-height:0}nav.open{display:grid;grid-template-columns:1fr 1fr}main{padding:12px}}
 @media print{header,nav,.noprint,#menu{display:none!important}body{background:#fff}.card{box-shadow:none;padding:0}}
+.tick,.tickbar input,.sheettick input{width:22px!important;height:22px;margin:0 6px 0 0;vertical-align:middle;flex:none}
+.tickbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:8px 0}
+.sheettick{display:block;grid-column:1/-1;font-weight:600;padding:8px 0}
+tr.ticked td{background:#fff3c4}
+@media print{tr.skip,.paper.skip,.idpair.skip{display:none!important}tr.ticked td{background:none}}
 @media(prefers-reduced-motion:reduce){.cube{animation:none}}
 body{background:#f4f6f9;color:#111827;font-family:Arial,sans-serif}
 header{background:#111827;justify-content:center;text-align:center}
@@ -504,6 +509,52 @@ function studentSelect(list, onchange){
 const table = (heads, rows) => el('div', {className:'scroll'}, el('table', {},
   el('thead', {}, el('tr', {}, ...heads.map(h => el('th', {textContent:h})))),
   el('tbody', {}, ...rows.map(r => el('tr', {}, ...r.map(c => el('td', {}, c)))))));
+// ---------- Tick boxes: print only what is ticked (nothing ticked = print all) ----------
+const ticked = new Set(); // cleared when another page is opened
+function tickKeys(items, text){
+  const seen = {};
+  return items.map(x => { const t = text(x); seen[t] = (seen[t] || 0) + 1; return t + '#' + seen[t]; });
+}
+// one "Select all" bar and tick boxes for a group of rows or printed sheets
+function tickGroup(items, keys, boxFor){
+  const all = el('input', {type:'checkbox'}), count = el('b'), boxes = [];
+  const sync = () => {
+    const n = keys.filter(k => ticked.has(k)).length;
+    items.forEach((x, i) => { const on = ticked.has(keys[i]); boxes[i].checked = on; x.classList.toggle('ticked', on); x.classList.toggle('skip', n > 0 && !on); });
+    all.checked = n === items.length; all.indeterminate = n > 0 && n < items.length;
+    count.textContent = n ? n + ' ticked: only these will print' : 'Nothing ticked: all will print';
+  };
+  items.forEach((x, i) => {
+    const box = el('input', {type:'checkbox', className:'tick', onchange:() => { box.checked ? ticked.add(keys[i]) : ticked.delete(keys[i]); sync(); }});
+    boxes.push(box); boxFor(x, box);
+  });
+  all.onchange = () => { keys.forEach(k => all.checked ? ticked.add(k) : ticked.delete(k)); sync(); };
+  const bar = el('div', {className:'tickbar noprint'}, el('label', {}, all, ' Select all'), count);
+  sync();
+  return bar;
+}
+function addTicks(){
+  if (current === 'Dashboard') return;
+  const main = $('main');
+  main.querySelectorAll('.scroll > table').forEach(t => {
+    if (t.dataset.ticks || t.closest('.paper') || t.querySelector('tbody input, tbody select, tbody textarea')) return;
+    const head = t.querySelector('thead tr'), rows = [...t.querySelectorAll('tbody tr:not(.totalrow)')];
+    if (!head || !rows.length || ['Detail','Particulars'].includes(head.cells[0]?.textContent)) return;
+    t.dataset.ticks = '1';
+    const names = [...head.cells].map(c => c.textContent);
+    const keys = tickKeys(rows, r => current + '|' + names.join() + '|' + [...r.cells].filter((c, i) => names[i] !== 'S.No' && !c.querySelector('button, a')).map(c => c.textContent).join('|'));
+    head.prepend(el('th', {className:'tickcol noprint', textContent:'Tick'}));
+    t.parentElement.before(tickGroup(rows, keys, (row, box) => row.prepend(el('td', {className:'tickcol noprint'}, box))));
+  });
+  // DMCs, roll number slips, ID cards and bubble sheets: a tick on every printed sheet
+  const sheets = [...main.querySelectorAll('.paper.dmc, .paper.bsheet, .idpair')];
+  if (sheets.length > 1 && !sheets[0].dataset.ticks){
+    const keys = tickKeys(sheets, x => current + '|' + x.textContent);
+    const bar = tickGroup(sheets, keys, (sheet, box) => { sheet.dataset.ticks = '1'; sheet.before(el('label', {className:'sheettick noprint'}, box, ' Print this one')); });
+    main.querySelector('.sheettick').before(bar);
+  }
+}
+new MutationObserver(addTicks).observe($('main'), {childList:true, subtree:true});
 const schoolSign = () => school().name + (school().phone ? ' (' + school().phone + ')' : '');
 const letterhead = title => el('div', {},
   el('div', {className:'head'}, el('img', {src:LOGO, alt:''}), el('div', {}, el('h2', {textContent:school().name}),
@@ -812,17 +863,31 @@ function receipt(f){
   draw();
   $('main').replaceChildren(el('label', {className:'noprint'}, 'Receipts on page ', copies), printButton(), button('Back', () => history.back(), 'gray noprint'), out);
 }
+const chosenReceipts = new Set();
 function printReceipts(){
-  const day = el('input', {type:'date', className:'noprint', value:today(), onchange:() => draw()});
-  const out = el('div');
+  const day = el('input', {type:'date', className:'noprint', value:today(), onchange:() => { chosenReceipts.clear(); draw(); }});
+  const search = el('input', {type:'search', className:'noprint', placeholder:'Search student name...', oninput:() => draw()});
+  const picks = el('div', {className:'noprint'}), out = el('div');
+  let list = [];
+  const sheets = () => {
+    const chosen = list.filter(f => chosenReceipts.has(f.id));
+    out.replaceChildren(...fourUp((chosen.length ? chosen : list).map(f => receiptSlip(f))));
+  };
   function draw(){
-    const list = db.fees.filter(f => f.date === day.value);
-    out.replaceChildren(p(list.length + ' receipt(s) on this date.'), ...fourUp(list.map(f => receiptSlip(f))));
-    out.firstChild.className = 'noprint';
+    list = db.fees.filter(f => f.date === day.value);
+    const shown = list.filter(f => String(student(f.roll)?.name || '').toLowerCase().startsWith(search.value.trim().toLowerCase()));
+    const all = el('input', {type:'checkbox', checked:shown.length > 0 && shown.every(f => chosenReceipts.has(f.id)),
+      onchange:() => { shown.forEach(f => all.checked ? chosenReceipts.add(f.id) : chosenReceipts.delete(f.id)); draw(); }});
+    picks.replaceChildren(p(list.length + ' receipt(s) on this date. ' + (chosenReceipts.size ? chosenReceipts.size + ' ticked: only these will print.' : 'Nothing ticked: all will print.')),
+      ...(shown.length ? [el('div', {className:'tickbar'}, el('label', {}, all, ' Select all'))] : []),
+      el('div', {className:'picker'}, ...shown.map(f => { const s = student(f.roll); return el('label', {},
+        el('input', {type:'checkbox', className:'tick', checked:chosenReceipts.has(f.id), onchange:e => { e.target.checked ? chosenReceipts.add(f.id) : chosenReceipts.delete(f.id); draw(); }}),
+        ' ' + (s ? s.name + ' | ' + classOf(s) : f.roll) + ' | ' + money(f.amount)); })));
+    sheets();
   }
   refresh = draw;
   draw();
-  return [h2('Print Receipts (4 per page)'), card(day, printButton()), out];
+  return [h2('Print Receipts (4 per page)'), card(day, search, picks, printButton()), out];
 }
 function dueList(month){
   return active().map(s => {
@@ -887,10 +952,13 @@ function vouchers(){
   const month = el('input', {type:'month', className:'noprint', value:today().slice(0, 7), onchange:() => draw()});
   const search = el('input', {type:'search', placeholder:'Search name, father or admission no...', oninput:() => list()});
   const names2 = el('div', {className:'picker'}), count = el('b'), out = el('div');
+  let listed = [];
+  const selectAll = button('Select all shown', () => { listed.forEach(s => chosenStudents.add(s.id)); list(); draw(); });
   function list(){
     const q = search.value.trim().toLowerCase();
     const found = active().filter(s => (!cls.value || cls.value === 'All classes' || classOf(s) === cls.value) && (!q || [s.name, s.father, s.roll].join(' ').toLowerCase().includes(q)));
-    names2.replaceChildren(...(q || (cls.value && cls.value !== 'All classes') ? found.slice(0, 60).map(s => el('label', {},
+    listed = q || (cls.value && cls.value !== 'All classes') ? found : [];
+    names2.replaceChildren(...(q || (cls.value && cls.value !== 'All classes') ? found.map(s => el('label', {},
       el('input', {type:'checkbox', checked:chosenStudents.has(s.id), onchange:e => { e.target.checked ? chosenStudents.add(s.id) : chosenStudents.delete(s.id); draw(); }}),
       ' ' + s.name + ' s/o ' + (s.father || '-') + ' | ' + classOf(s) + ' | ' + s.roll)) : [p('Choose a class or type a name to see students.')]));
   }
@@ -912,7 +980,7 @@ function vouchers(){
     if (!list.length || classFee.value === '') return alert('Choose a class and type the fee.');
     if (confirm('Set monthly fee ' + classFee.value + ' for ' + list.length + ' student(s) of ' + cls.value + '?')){ list.forEach(s => put('students', {...s, fee:classFee.value})); draw(); }
   };
-  return [h2('Fee Vouchers'), card(cls, month, search, names2, el('div', {}, count, ' ', button('Clear chosen', () => { chosenStudents.clear(); list(); draw(); }, 'gray')), printButton(), ...(canWrite('students') ? [el('div', {className:'noprint'}, el('b', {textContent:'Class fee setup: '}), classFee, button('Apply to class', setFee))] : [])), out];
+  return [h2('Fee Vouchers'), card(cls, month, search, names2, el('div', {}, count, ' ', selectAll, ' ', button('Clear chosen', () => { chosenStudents.clear(); list(); draw(); }, 'gray')), printButton(), ...(canWrite('students') ? [el('div', {className:'noprint'}, el('b', {textContent:'Class fee setup: '}), classFee, button('Apply to class', setFee))] : [])), out];
 }
 function cashbook(){
   const month = el('input', {type:'month', value:today().slice(0, 7), onchange:() => draw()});
@@ -2660,6 +2728,7 @@ function show(name, prefill, fromBack){
   const page = x => Array.isArray(x) && x[0] === name;
   if (!PAGES.some(x => page(x) && canRead(x[1]) && (!x[3] || canWrite(x[3])))) name = 'Dashboard';
   if (!fromBack) remember(name);
+  if (current !== name){ ticked.clear(); chosenReceipts.clear(); }
   current = name;
   refresh = () => {};
   $('title').textContent = school().name;
