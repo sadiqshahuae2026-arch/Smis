@@ -346,6 +346,9 @@ form.labelled input,form.labelled select{width:100%;box-sizing:border-box;margin
 .radios{display:flex;gap:18px}.radios label{display:flex!important;flex-direction:row!important;align-items:center;gap:6px;width:auto!important}
 .radios input{width:22px!important;height:22px;margin:0;accent-color:#1677ff}
 form.noprint label .photobox{margin:0 0 4px}
+.cel{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:#f7f7f5;border-radius:12px;padding:8px 10px;margin-bottom:6px}
+.cel.now{background:#fde9d6;border:2px solid #e25a00}.cel>span:first-child{font-size:22px}.cel>div{flex:1;min-width:150px}.cel b{display:block;font-size:13px}.cel small{font-size:11px;color:#52525b}
+.cel i{font-style:normal;font-size:11px;font-weight:700;background:#1c1c1e;color:#fff;border-radius:12px;padding:2px 9px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1456,6 +1459,14 @@ function dashboard(){
 
   // latest admissions, classes, events and notices
   const extra = [];
+  const soon = celebrations(90);
+  const list2 = [...soon.filter(x => x.days === 0), ...soon.filter(x => x.days > 0 && x.type !== 'Birthday').slice(0, 5), ...soon.filter(x => x.days > 0 && x.days <= 7 && x.type === 'Birthday').slice(0, 5)]
+    .sort((a, b) => a.days - b.days);
+  extra.push(panel('Celebrations & Birthdays', ...(list2.length ? list2.map(x => el('div', {className:'cel' + (x.days === 0 ? ' now' : '')},
+    el('span', {textContent:x.type === 'Birthday' ? '🎂' : x.type === 'Islamic' ? '🌙' : x.type === 'School' ? '🏫' : '🎉'}),
+    el('div', {}, el('b', {textContent:x.name}), el('small', {textContent:niceDate(x.date) + (x.type === 'Islamic' ? ' | ' + x.islamic : '')})),
+    el('i', {textContent:daysLeft(x.days)}), greet(x))) : [p('No special days soon.')]),
+    el('button', {type:'button', className:'dark', textContent:'Open full calendar', onclick:() => go('Celebration Days')})));
   if (students){
     const latest = db.students.filter(s => s.admitted).sort((a, b) => b.admitted.localeCompare(a.admitted)).slice(0, 6);
     if (latest.length) extra.push(panel('Latest Admissions', el('div', {className:'people'}, ...latest.map(s => el('div', {},
@@ -2449,6 +2460,58 @@ function staffProfile(x){
     table(['Detail','Value'], rows), signs('Employee','Principal')), printButton(), button('Back', () => history.back(), 'gray noprint'));
 }
 
+// ================= Celebration days and birthdays =================
+const FIXED_DAYS = {'01-01':'New Year', '02-05':'Kashmir Day', '03-08':"Women's Day", '03-23':'Pakistan Day', '04-22':'Earth Day', '05-01':'Labour Day', '05-28':'Youm-e-Takbeer',
+  '06-05':'World Environment Day', '08-14':'Independence Day of Pakistan', '09-06':'Defence Day', '09-11':'Death Anniversary of Quaid-e-Azam', '10-05':"World Teachers' Day",
+  '11-09':'Iqbal Day', '11-20':"World Children's Day", '12-16':'APS Martyrs Remembrance Day', '12-25':'Quaid-e-Azam Day'};
+const ISLAMIC_DAYS = {'1-1':'Islamic New Year', '1-10':'Youm-e-Ashura', '3-12':'Eid Milad-un-Nabi', '7-27':'Shab-e-Miraj', '8-15':'Shab-e-Barat', '9-1':'First Ramazan',
+  '9-27':'Shab-e-Qadr (27th Ramazan)', '10-1':'Eid-ul-Fitr', '12-9':'Youm-e-Arafah', '12-10':'Eid-ul-Adha'};
+const HIJRI_MONTHS = ['Muharram','Safar','Rabi-ul-Awwal','Rabi-us-Sani','Jamadi-ul-Awwal','Jamadi-us-Sani','Rajab','Shaban','Ramazan','Shawwal','Zil-Qaad','Zil-Hajj'];
+let hijriFormat;
+function hijri(date){
+  try {
+    hijriFormat ??= new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {day:'numeric', month:'numeric', year:'numeric', timeZone:'UTC'});
+    const get = Object.fromEntries(hijriFormat.formatToParts(new Date(date.getTime() - num(school().hijriShift) * 864e5)).map(x => [x.type, parseInt(x.value, 10)]));
+    return {day:get.day, month:get.month, year:get.year};
+  } catch { return null; }
+}
+// every special day from today for the given number of days
+function celebrations(days){
+  const list = [], start = new Date(today() + 'T12:00:00Z');
+  const people = [...(canRead('students') ? active().filter(x => x.dob).map(x => ({x, who:'student'})) : []),
+    ...(canRead('staff') ? db.staff.filter(x => x.status !== 'Left' && x.dob).map(x => ({x, who:'staff'})) : [])];
+  for (let i = 0; i < days; i++){
+    const d = new Date(start.getTime() + i * 864e5), date = d.toISOString().slice(0, 10), md = date.slice(5), h = hijri(d);
+    const add = (name, type, person) => list.push({date, days:i, name, type, person, islamic:h ? h.day + ' ' + HIJRI_MONTHS[h.month - 1] + ' ' + h.year : ''});
+    if (FIXED_DAYS[md]) add(FIXED_DAYS[md], 'National / World');
+    if (h && ISLAMIC_DAYS[h.month + '-' + h.day]) add(ISLAMIC_DAYS[h.month + '-' + h.day], 'Islamic');
+    db.events.filter(e => e.date === date).forEach(e => add(e.name, 'School'));
+    people.filter(p2 => String(p2.x.dob).slice(5) === md).forEach(p2 => add('Birthday: ' + p2.x.name + (p2.who === 'student' ? ' (' + classOf(p2.x) + ')' : ' (Staff)'), 'Birthday', p2.x));
+  }
+  return list;
+}
+const niceDate = date => new Date(date + 'T12:00:00').toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short', year:'numeric'});
+const daysLeft = n => n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : 'In ' + n + ' days';
+function greet(x){
+  const text = x.type === 'Birthday' ? 'Assalam o Alaikum. Happy Birthday ' + x.person.name + '! May Allah bless you. ' + schoolSign() : '';
+  return x.type === 'Birthday' && x.days <= 1 ? whatsapp(x.person.phone, text) : '';
+}
+function celebrationsPage(){
+  const filter = el('select', {className:'noprint', onchange:() => draw()}, ...options(['All days','National / World','Islamic','Birthday','School']));
+  const shift = el('select', {className:'noprint', onchange:() => { put('settings', {...school(), id:'school', hijriShift:shift.value}); Object.assign(db.settings.find(x => x.id === 'school') || {}, {hijriShift:shift.value}); draw(); }},
+    ...[['-2','2 days earlier'],['-1','1 day earlier'],['0','No change'],['1','1 day later'],['2','2 days later']].map(([v, t]) => el('option', {value:v, textContent:t})));
+  shift.value = school().hijriShift || '0';
+  const out = el('div');
+  function draw(){
+    const rows = celebrations(366).filter(x => filter.value === 'All days' || x.type === filter.value);
+    out.replaceChildren(table(['Date','Islamic Date','Event','Type','When','Wish'], rows.map(x => [niceDate(x.date), x.islamic, x.name, x.type, daysLeft(x.days), greet(x)])));
+  }
+  refresh = draw;
+  draw();
+  return [h2('Celebration Days & Birthdays'), card(p('The next 12 months. Islamic dates are expected dates and can change with moon sighting.'), filter,
+    ...(canWrite('settings') ? [el('label', {className:'noprint'}, 'Adjust Islamic dates ', shift)] : []), printButton(), out)];
+}
+
 // ================= Menu: [name, data needed, view, needs write] =================
 const R = key => () => register(key);
 const PAGES = [
@@ -2493,6 +2556,7 @@ const PAGES = [
   '11. Family Account',
   ['Add Family Account','families',R('families')],['Add Fee Type','fees',R('feecats')],['View Family Account','families',familyView],['Manage Family Account','families',familyManage,'students'],
   '12. Notice Board',
+  ['Celebration Days','events',celebrationsPage],
   ['Add / Manage Notice','notices',R('notices')],['Events','events',R('events')],
   "13. Student's Diary",
   ['Add to Diary','homework',R('homework')],
