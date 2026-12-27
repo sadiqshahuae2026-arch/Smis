@@ -36,6 +36,7 @@ form.noprint>*{width:calc(100% - 8px);min-width:0}
 form.noprint label{display:flex;flex-direction:column;font-size:12px;width:100%}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse}
+.bigsearch{width:100%;box-sizing:border-box;font-size:17px;padding:12px;margin-bottom:8px}
 th,td{border-bottom:1px solid #e2e8f0;padding:8px;text-align:left;white-space:nowrap}
 th{background:#eff6ff}
 .paper{background:#fff;max-width:620px;border:3px double #1d4ed8;border-radius:8px;padding:20px;margin-bottom:12px;line-height:1.6}
@@ -628,15 +629,16 @@ function register(key, prefill){
     clear();
   };
 
-  const search = el('input', {placeholder:'Search...', className:'noprint', oninput:() => draw()});
+  const isStudents = key === 'students';
+  const search = el('input', {placeholder:isStudents ? 'Search student name (or Admission No)...' : 'Search...', className:'noprint' + (isStudents ? ' bigsearch' : ''), oninput:() => draw()});
   const list = el('div');
   let shown = [];
   function draw(){
     const q = search.value.toLowerCase();
     shown = source().map(item => ({item, cells: columns.map(([f,, type]) => type === 'student' ? studentName(item[f]) : (item[f] || ''))}))
-      .filter(r => r.cells.join(' ').toLowerCase().includes(q))
-      .sort((a, b) => key === 'timetable' ? (a.item.cls + a.item.day).localeCompare(b.item.cls + b.item.day) || num(a.item.period) - num(b.item.period) : 0);
-    const rows = shown.map(({item, cells}) => {
+      .filter(r => isStudents ? nameStarts(r.item, q) : r.cells.join(' ').toLowerCase().includes(q))
+      .sort((a, b) => isStudents ? String(a.item.name || '').trim().localeCompare(String(b.item.name || '').trim()) || classOf(a.item).localeCompare(classOf(b.item), undefined, {numeric:true}) : key === 'timetable' ? (a.item.cls + a.item.day).localeCompare(b.item.cls + b.item.day) || num(a.item.period) - num(b.item.period) : 0);
+    const rows = shown.map(({item, cells}, index) => {
       const actions = el('span', {className:'noprint'});
       if (key === 'students') actions.append(button('Profile', () => subScreen(() => profile(db.students.find(x => x.id === item.id) || item))));
       if (key === 'staff') actions.append(button('Profile', () => subScreen(() => staffProfile(db.staff.find(x => x.id === item.id) || item))));
@@ -645,19 +647,30 @@ function register(key, prefill){
       if (key === 'payroll') actions.append(el('b', {textContent:'Net ' + money(netPay(item)) + ' '}), button('Payslip', () => payslip(item)));
       if (key === 'inventory' && num(item.qty) <= num(item.min)) actions.append(el('b', {textContent:'LOW STOCK ', style:'color:#b91c1c'}));
       if (canWrite(coll)) actions.append(
-        button('Edit', () => { editing = item; fields.forEach(([f,, type, choices]) => inputs[f].value = item[f] || (type === 'select' || type === 'radio' ? choices[0] : '')); preview(); saveButton.textContent = 'Update'; scrollTo(0, 0); }),
+        button('Edit', () => { editing = item; fields.forEach(([f,, type, choices]) => inputs[f].value = item[f] || (type === 'select' || type === 'radio' ? choices[0] : '')); preview(); saveButton.textContent = 'Update'; if (isStudents) form.scrollIntoView?.(); else scrollTo(0, 0); }),
         button('Delete', () => remove(coll, item), 'red'));
-      return [...cells, actions];
+      if (!isStudents) return [...cells, actions];
+      const dues = () => { const b = balance(item, today().slice(0, 7)); return money(b.current + b.arrears); };
+      return [index + 1, item.rollNo || '', item.roll || '', el('b', {textContent:item.name || ''}), classOf(item), item.father || '', ...(canRead('fees') ? [dues()] : []), actions];
     });
-    list.replaceChildren(p(shown.length + ' record(s)'), table([...heads, ''], rows));
+    const top = isStudents ? ['S.No', 'Roll No', 'Adm No', 'Student Name', 'Class', 'Father Name', ...(canRead('fees') ? ['Dues'] : [])] : heads;
+    list.replaceChildren(p(shown.length + (isStudents ? ' student(s)' : ' record(s)')), table([...top, ''], rows));
   }
   if (prefill) Object.entries(prefill).forEach(([f, v]) => { if (inputs[f]) inputs[f].value = v; });
   refresh = draw;
   draw();
-  return [h2(title), ...(canWrite(coll) ? [heading ? el('div', {className:'card formcard noprint'}, el('h3', {textContent:'Add / Update ' + heading}), form) : card(form)] : []), ...(key === 'students' && canWrite(key) ? [promotion(), importer()] : []),
-    card(search, printButton(), button('Excel (CSV)', () => csv(key, all.map(f => f[1].replace('*', '')), shown.map(r => all.map(([f,, type]) => type === 'student' ? studentName(r.item[f]) : (r.item[f] || '')))), 'noprint'), list)];
+  const found = card(search, printButton(), button('Excel (CSV)', () => csv(key, all.map(f => f[1].replace('*', '')), shown.map(r => all.map(([f,, type]) => type === 'student' ? studentName(r.item[f]) : (r.item[f] || '')))), 'noprint'), list);
+  return [h2(title), ...(isStudents ? [found] : []), ...(canWrite(coll) ? [heading ? el('div', {className:'card formcard noprint'}, el('h3', {textContent:'Add / Update ' + heading}), form) : card(form)] : []), ...(key === 'students' && canWrite(key) ? [promotion(), importer()] : []),
+    ...(isStudents ? [] : [found])];
 }
 
+// student search: the name (or Admission / Roll No) must START with what is typed
+function nameStarts(s, typed){
+  const q = typed.trim().replace(/\s+/g, ' ');
+  if (!q) return true;
+  if (/^\d/.test(q)) return [s.roll, s.rollNo].some(x => String(x || '').toLowerCase().startsWith(q));
+  return String(s.name || '').trim().replace(/\s+/g, ' ').toLowerCase().startsWith(q);
+}
 const used = roll => ['attendance','fees','marks','library','discipline','hostel'].some(k => db[k].some(x => x.roll === roll));
 function remove(key, item){
   if (key === 'students' && used(item.roll)) return alert('This student has records. Edit the student and set Status to Left instead.');
