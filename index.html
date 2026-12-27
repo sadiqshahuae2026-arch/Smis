@@ -57,6 +57,12 @@ nav h4{color:#93c5fd;margin:12px 18px 4px;font-size:11px;text-transform:uppercas
 .tickbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:8px 0}
 .sheettick{display:block;grid-column:1/-1;font-weight:600;padding:8px 0}
 tr.ticked td,.picker label.on{background:#fff3c4}
+.entries{display:block;margin-bottom:8px}.entries select{width:auto;display:inline-block}
+.exports{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.colbox{border:1px solid #cbd5e1;border-radius:8px;padding:8px}.colbox[hidden],.actmenu[hidden]{display:none}.colbox label{display:inline-block;margin:4px 10px 4px 0}
+.actmenu{display:flex;flex-direction:column;gap:4px;margin-top:4px;min-width:130px}
+th.sortable{cursor:pointer}th.sortable::after{content:' \2195';opacity:.35}th.sortable[data-arrow]::after{content:' ' attr(data-arrow);opacity:1}
+.colhide{display:none}.pager{display:flex;flex-wrap:wrap;gap:4px}.importbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media screen{tr.offpage{display:none}}
 @media print{tr.skip,.paper.skip,.idpair.skip{display:none!important}tr.ticked td{background:none}}
 @media(prefers-reduced-motion:reduce){.cube{animation:none}}
 body{background:#f4f6f9;color:#111827;font-family:Arial,sans-serif}
@@ -534,7 +540,7 @@ function tickGroup(items, keys, boxFor){
   return bar;
 }
 function addTicks(){
-  if (current === 'Dashboard') return;
+  if (current === 'Dashboard' || current.startsWith('Import')) return;
   const main = $('main');
   main.querySelectorAll('.scroll > table').forEach(t => {
     if (t.dataset.ticks || t.closest('.paper') || t.querySelector('tbody input, tbody select, tbody textarea')) return;
@@ -710,6 +716,10 @@ function register(key, prefill){
   if (prefill) Object.entries(prefill).forEach(([f, v]) => { if (inputs[f]) inputs[f].value = v; });
   refresh = draw;
   draw();
+  if (isStudents && editStudent){
+    const id = editStudent; editStudent = null;
+    setTimeout(() => { const i = shown.findIndex(x => x.item.id === id); if (i >= 0) [...list.querySelectorAll('tbody tr')][i].querySelectorAll('button')[1].click(); });
+  }
   const found = card(search, printButton(), button('Excel (CSV)', () => csv(key, all.map(f => f[1].replace('*', '')), shown.map(r => all.map(([f,, type]) => type === 'student' ? studentName(r.item[f]) : (r.item[f] || '')))), 'noprint'), list);
   return [h2(title), ...(isStudents ? [found] : []), ...(canWrite(coll) ? [heading ? el('div', {className:'card formcard noprint'}, el('h3', {textContent:'Add / Update ' + heading}), form) : card(form)] : []), ...(key === 'students' && canWrite(key) ? [promotion(), importer()] : []),
     ...(isStudents ? [] : [found])];
@@ -1807,6 +1817,95 @@ const perClass = () => report2('No. of Students per Class', ['Class','Boys','Gir
   const l = active().filter(s => classOf(s) === c);
   return [c, l.filter(s => s.gender === 'Male').length, l.filter(s => s.gender === 'Female').length, l.length];
 }), [], () => 'Total students: ' + active().length);
+// ---------- Student Reports: show entries, search, sort, columns, copy and export ----------
+let pendingImport = null, editStudent = null;
+const report = {size:10, sort:0, dir:1, hidden:new Set()};
+function studentReports(){
+  const fees = canRead('fees'), write = canWrite('students');
+  const COLS = [['Roll No/ID', s => s.rollNo || ''], ['Adm No', s => s.roll || ''], ['Name', s => s.name || ''], ['Father Name', s => s.father || ''],
+    ['Class', s => s.cls || ''], ['Section', s => s.section || ''], ['Cell No', s => s.phone || ''],
+    ...(fees ? [['Arrears', s => { const b = balance(s, today().slice(0, 7)); return b.current + b.arrears; }]] : [])];
+  if (!COLS[report.sort]) report.sort = 0;
+  let page = 1, found = [];
+  const size = el('select', {onchange:() => { report.size = Number(size.value); page = 1; draw(); }},
+    ...[[10,'10'],[25,'25'],[50,'50'],[100,'100'],[0,'All']].map(([v, t]) => el('option', {value:v, textContent:t})));
+  size.value = report.size;
+  const search = el('input', {type:'search', placeholder:'Search name, father, class, phone...', oninput:() => { page = 1; draw(); }});
+  const list = el('div'), foot = el('div', {className:'noprint'});
+  // ticked students only, or everyone found when nothing is ticked
+  const chosen = () => { const rows = [...list.querySelectorAll('tbody tr')], on = rows.map((r, i) => r.classList.contains('ticked') ? found[i] : null).filter(Boolean); return on.length ? on : found; };
+  const sheet = () => { const cols = COLS.filter(c => !report.hidden.has(c[0])); return [cols.map(c => c[0]), ...chosen().map(s => cols.map(c => c[1](s)))]; };
+  const safe = v => typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v;
+  const copy = () => {
+    const rows = sheet(), text = rows.map(r => r.map(v => String(safe(v)).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => alert((rows.length - 1) + ' row(s) copied.'), () => alert('Could not copy on this phone. Use Excel instead.'));
+  };
+  const excel = async () => {
+    try {
+      await loadExcelReader();
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(sheet().map(r => r.map(safe))), 'Students');
+      XLSX.writeFile(book, 'student-report.xlsx');
+    } catch (e) { alert(e.message); }
+  };
+  const columnBox = el('div', {className:'colbox noprint', hidden:true}, ...COLS.map(([name]) => el('label', {},
+    el('input', {type:'checkbox', checked:!report.hidden.has(name), onchange:e => { e.target.checked ? report.hidden.delete(name) : report.hidden.add(name); draw(); }}), ' ' + name)));
+  const actions = s => {
+    const menu = el('div', {className:'actmenu', hidden:true},
+      button('Profile', () => subScreen(() => profile(db.students.find(x => x.id === s.id) || s))),
+      ...(write ? [button('Edit', () => { editStudent = s.id; show('Students Management'); })] : []),
+      ...(fees && s.phone ? [el('div', {}, sendLink(s, 'Assalam o Alaikum, this is ' + school().name + ' about your child ' + s.name + ' (' + classOf(s) + ').', 'Report'))] : []),
+      ...(s.phone ? [el('a', {className:'btn', textContent:'Call', href:'tel:' + String(s.phone).replace(/[^\d+]/g, '')})] : []));
+    return el('div', {className:'noprint'}, button('Action \u25BE', () => menu.hidden = !menu.hidden), menu);
+  };
+  function draw(){
+    const q = search.value.trim().toLowerCase(), value = COLS[report.sort][1];
+    found = active().filter(s => !q || COLS.map(c => c[1](s)).join(' ').toLowerCase().includes(q))
+      .sort((a, b) => report.dir * String(value(a)).localeCompare(String(value(b)), undefined, {numeric:true}));
+    const per = report.size || Math.max(1, found.length), pages = Math.max(1, Math.ceil(found.length / per));
+    page = Math.min(page, pages);
+    const start = (page - 1) * per;
+    const t = table([...COLS.map(c => c[0]), 'Action'], found.map(s => [...COLS.map(c => c[1](s)), actions(s)]));
+    t.querySelectorAll('thead th').forEach((th, i) => {
+      if (!COLS[i]) return;
+      th.className = 'sortable' + (report.hidden.has(COLS[i][0]) ? ' colhide' : '');
+      th.onclick = () => { report.dir = report.sort === i ? -report.dir : 1; report.sort = i; page = 1; draw(); };
+      if (report.sort === i) th.dataset.arrow = report.dir > 0 ? '\u25B2' : '\u25BC';
+    });
+    t.querySelectorAll('tbody tr').forEach((tr, n) => {
+      if (n < start || n >= start + per) tr.classList.add('offpage');
+      COLS.forEach((c, i) => { if (report.hidden.has(c[0])) tr.cells[i].classList.add('colhide'); });
+    });
+    t.querySelectorAll('tr').forEach(tr => tr.cells[tr.cells.length - 1].classList.add('noprint'));
+    list.replaceChildren(t);
+    const go = n => () => { page = n; turn(); };
+    const turn = () => { list.querySelectorAll('tbody tr').forEach((tr, n) => tr.classList.toggle('offpage', n < (page - 1) * per || n >= page * per)); pager(); };
+    const pager = () => {
+      const from = (page - 1) * per, nums = [...new Set([1, page - 1, page, page + 1, pages])].filter(n => n >= 1 && n <= pages);
+      foot.replaceChildren(p(found.length ? 'Showing ' + (from + 1) + ' to ' + Math.min(found.length, from + per) + ' of ' + found.length + ' entries' : 'No matching students.'),
+        el('div', {className:'pager'}, button('Previous', go(Math.max(1, page - 1)), 'gray'), ...nums.map(n => button(String(n), go(n), n === page ? '' : 'gray')), button('Next', go(Math.min(pages, page + 1)), 'gray')));
+    };
+    pager();
+  }
+  refresh = draw;
+  draw();
+  const picker = el('input', {type:'file', accept:'.xlsx,.xls,.csv', hidden:true, onchange:() => { pendingImport = picker.files[0]; if (pendingImport) show('Import from Excel'); }});
+  const sample = async () => {
+    try {
+      await loadExcelReader();
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['Roll No','Adm No','Name','Father Name','Class','Section','Phone','Monthly Fee','Arrears']]), 'Students');
+      XLSX.writeFile(book, 'student-import-form.xlsx');
+    } catch (e) { alert(e.message); }
+  };
+  return [h2('Student Reports'),
+    ...(write ? [el('div', {className:'card noprint importbar'}, button('\u2B06 Import Excel', () => picker.click()), button('Download empty Excel form', sample, 'gray'), picker,
+      el('small', {textContent:'Choose your Excel file. You will see a preview first; nothing is saved until you confirm.'}))] : []),
+    card(el('div', {className:'noprint'}, el('label', {className:'entries'}, 'Show ', size, ' entries'), search,
+      el('div', {className:'exports'}, button('Copy', copy, 'gray'), button('CSV', () => { const [h, ...r] = sheet(); csv('student-report', h, r); }, 'gray'), button('Excel', excel, 'gray'),
+        button('PDF', () => print(), 'gray'), button('Print', () => print(), 'gray'), button('Column visibility \u25BE', () => columnBox.hidden = !columnBox.hidden, 'gray')), columnBox),
+      h3('Student Reports'), list, foot)];
+}
 function struckOff(){
   const who = studentSelect(active());
   const strike = () => { const s = student(who.value); if (s && confirm('Strike off ' + s.name + '?')){ put('students', {...s, status:'Struck Off', leftOn:today()}); show('Struck Off Students'); } };
@@ -2229,7 +2328,7 @@ const HEADERS = {
   name:['name','studentname','student','nameofstudent'],
   father:['father','fathername','fathersname','guardian','guardianname','fname'],
   cls:['class','cls','classname','grade','currentclass'],
-  section:['section','sec'], rollNo:['rollno','rollnumber','classrollno'], gender:['gender','sex'],
+  section:['section','sec'], rollNo:['rollno','rollnumber','classrollno','rollnoid'], gender:['gender','sex'],
   dob:['dob','dateofbirth','birthdate'], bform:['formb','bform','bformno'], cnic:['cnic'],
   arrears:['arrears','arrear','previousdues','previousbalance','dues'], feeStatus:['feestatus'], bloodGroup:['bgroup','bloodgroup'], level:['studylevel'], admStatus:['admstatus','admissionstatus'],
   phone:['phone','phoneno','mobile','mobileno','contact','contactno','fatherphone','guardianphone','cell','cellno','cellnumber'],
@@ -2292,16 +2391,18 @@ function importPage(){
   refresh = () => {};
   const file = el('input', {type:'file', accept:'.xlsx,.xls,.csv'});
   const out = el('div');
-  file.onchange = async () => {
+  const readFile = async chosen => {
     try {
       out.replaceChildren(p('Reading the file...'));
       await loadExcelReader();
-      const book = XLSX.read(await file.files[0].arrayBuffer(), {type:'array', cellDates:true});
+      const book = XLSX.read(await chosen.arrayBuffer(), {type:'array', cellDates:true});
       book.SheetNames.forEach(n => Object.values(book.Sheets[n]).forEach(c => { if (c && c.t === 'n' && Math.abs(c.v) >= 1e9) c.w = String(c.v); }));
       const rows = book.SheetNames.map(n => XLSX.utils.sheet_to_json(book.Sheets[n], {header:1, raw:false, dateNF:'yyyy-mm-dd', defval:''}));
       showPreview(rows);
     } catch (e) { out.replaceChildren(p('Could not read this file: ' + e.message)); }
   };
+  file.onchange = () => { if (file.files[0]) readFile(file.files[0]); };
+  if (pendingImport){ const f = pendingImport; pendingImport = null; setTimeout(() => readFile(f)); }
   function showPreview(sheets){
     const results2 = sheets.map(readSheet).filter(r => !r.error);
     if (!results2.length) return out.replaceChildren(p('No "Name" column heading was found. Put headings such as Name, Father Name, Class in the first row.'));
@@ -2641,7 +2742,7 @@ const PAGES = [
   ['DMC Setting','settings',optionPage('DMC Setting', [['dmcPhoto','Show photo',['Yes','No']],['dmcPosition','Show position',['Yes','No']],['dmcNote','Footer note']]),'settings'],
   ['ID Card Setting','settings',optionPage('ID Card Setting', [['idValid','Valid until'],['idNote','Footer text']]),'settings'],
   '2. Students',
-  ['Add New Student','students',addStudent,'students'],['Import from Excel','students',importPage,'students'],['Students Management','students',pre => register('students', pre)],['Students Detail List','students',studentLists],['No. of Students per Class','students',perClass],
+  ['Add New Student','students',addStudent,'students'],['Import from Excel','students',importPage,'students'],['Students Management','students',pre => register('students', pre)],['Student Reports','students',studentReports],['Students Detail List','students',studentLists],['No. of Students per Class','students',perClass],
   ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Delete Student','settings',deleteStudent,'students'],['Delete All Students','settings',deleteAllStudents,'settings'],['Student Reports','students',reports],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
   '3. Examination',
   ['Add Exam Group','settings',R('examgroups'),'settings'],['Combine Exam Groups','settings',addOnly('combined'),'settings'],['View Combine Groups','settings',R('combined')],['Grade Setting','settings',R('grades'),'settings'],
