@@ -57,6 +57,8 @@ nav h4{color:#93c5fd;margin:12px 18px 4px;font-size:11px;text-transform:uppercas
 .tickbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:8px 0}
 .sheettick{display:block;grid-column:1/-1;font-weight:600;padding:8px 0}
 tr.ticked td,.picker label.on{background:#fff3c4}
+.singlepick{display:flex;flex-direction:column;gap:10px;margin-bottom:10px}.singlepick label{display:flex;flex-direction:column;gap:4px}
+.marksgrid.single input[type=number],.marksgrid input.subjectname{width:100%;min-width:0;box-sizing:border-box;margin:0}.marksgrid input.subjectname{background:#e9ecef;font-size:12px;padding:7px 4px}
 .paper.marksheet{max-width:none;margin:10px 0;padding:8px;background:#fff;color:#000;border:0!important;outline:none!important;box-shadow:none}
 .paper.marksheet::before,.paper.marksheet::after{display:none}.marksheet table th,.marksheet table td{border:1px solid #000!important}
 .marksheet h3{text-align:center;margin:6px 0}.partline{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;font-weight:600;margin:10px 0}
@@ -1224,6 +1226,88 @@ function marksEntry(){
     el('div', {className:'markpick noprint'}, field('Class Selection', cls), field('Section Selection', section), field('Examgroup Selection', exam)),
     el('div', {className:'card markscard'}, header, el('div', {className:'markpick two noprint'}, field('Select Paper', paper), field('Select Total Marks', total)), list)];
 }
+// one student, all subjects on one screen
+function singleMarks(){
+  const year = school().year || new Date().getFullYear();
+  const OTHER = '+ Other...';
+  const exam = el('select', {}, ...options([...new Set([...examNames(), ...names('examgroups'), ...db.datesheet.map(d => d.exam), 'Mid Term Examination ' + year, 'Final Term Examination ' + year].filter(Boolean))], 'Select Examgroup'),
+    el('option', {value:OTHER, textContent:OTHER}));
+  let lastExam = '';
+  const who = studentSelect(active(), () => draw());
+  exam.onchange = () => {
+    if (exam.value === OTHER){
+      const typed = (prompt('Type the exam name') || '').trim();
+      if (!typed){ exam.value = lastExam; return; }
+      if (![...exam.options].some(o => o.value === typed)) exam.insertBefore(el('option', {value:typed, textContent:typed}), exam.lastChild);
+      exam.value = typed;
+    }
+    lastExam = exam.value; draw();
+  };
+  const header = el('div', {className:'bluebar'}), list = el('div');
+  const drafts = new Map(), extra = []; // typed but unsaved values are kept while switching students
+  let rows = [];
+  const DEFAULTS = ['English', 'Urdu', 'Science', 'Mathematics', 'Islamiyat', 'Pak Studies'];
+  function subjectsFor(st){
+    const mine = setup('assign').filter(a => String(a.cls) === classOf(st) || String(a.cls) === st.cls).map(a => a.name);
+    const classRolls = new Set(active().filter(x => classOf(x) === classOf(st)).map(x => x.roll));
+    const used = db.marks.filter(m => classRolls.has(m.roll)).map(m => m.subject);
+    const base = [...(mine.length ? mine : names('subjects').length ? names('subjects') : DEFAULTS), ...used];
+    const seen = new Set();
+    return [...base, ...db.marks.filter(m => m.roll === st.roll && m.exam === exam.value).map(m => m.subject), ...extra]
+      .filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
+  }
+  const find = (roll, subject) => db.marks.find(m => m.roll === roll && m.exam === exam.value && String(m.subject).toLowerCase() === subject.toLowerCase());
+  function draw(){
+    const st = who.value ? student(who.value) : null;
+    header.textContent = 'Enter Marks' + (st ? ' of ' + st.name : '') + (exam.value ? ' For ' + exam.value : '');
+    rows = [];
+    if (!st || !exam.value) return list.replaceChildren(p('Please select: ' + [!st && 'Student', !exam.value && 'Examgroup'].filter(Boolean).join(', ') + '.'));
+    const trs = subjectsFor(st).map(subject => {
+      const old = find(st.roll, subject), key = [st.roll, exam.value, subject].join('|');
+      // the total already used by this class for this paper is filled in
+      const classTotal = db.marks.find(m => m.exam === exam.value && m.subject === subject && classOf(student(m.roll) || {}) === classOf(st))?.total || '';
+      const saved = {total:String(old?.total ?? classTotal), got:String(old?.got ?? ''), absent:!!old?.absent};
+      const now = drafts.get(key) || saved;
+      const name = el('input', {value:subject, readOnly:true, className:'subjectname'});
+      const total = el('input', {type:'number', min:1, inputMode:'numeric', placeholder:'Total Marks', value:now.total});
+      const got = el('input', {type:'number', min:0, step:'any', inputMode:'decimal', placeholder:'Enter Marks', value:now.got, disabled:now.absent});
+      const absent = el('input', {type:'checkbox', checked:now.absent});
+      const row = {subject, old, saved, key, total, got, absent};
+      const keep = () => drafts.set(key, {total:total.value, got:got.value, absent:absent.checked});
+      total.oninput = got.oninput = keep;
+      absent.onchange = () => { got.value = absent.checked ? '0' : ''; got.disabled = absent.checked; keep(); };
+      rows.push(row);
+      return [name, total, el('div', {}, got, el('label', {className:'absent'}, absent, ' Absent'))];
+    });
+    const grid = table(['Subject', 'Total Marks', 'Marks Obtained'], trs);
+    grid.classList.add('marksgrid', 'single');
+    list.replaceChildren(grid, button('ADD', save), button('+ Add subject', () => {
+      const typed = (prompt('Type the subject name') || '').trim();
+      if (typed){ extra.push(typed); draw(); }
+    }, 'gray'));
+  }
+  function save(){
+    const st = student(who.value);
+    const filled = rows.filter(r => r.got.value !== '');
+    const emptied = rows.filter(r => r.old && r.got.value === '' && r.saved.got !== '');
+    if (!filled.length && !emptied.length) return alert('Type the marks first.');
+    const noTotal = filled.find(r => num(r.total.value) <= 0);
+    if (noTotal) return alert('Type the total marks for ' + noTotal.subject + '.');
+    const wrong = filled.find(r => num(r.got.value) > num(r.total.value) || num(r.got.value) < 0);
+    if (wrong) return alert(wrong.subject + ': marks must be from 0 to ' + wrong.total.value + '.');
+    if (emptied.length && !confirm('Delete the saved marks of ' + emptied.map(r => r.subject).join(', ') + '?')) return;
+    filled.forEach(r => put('marks', {id:r.old?.id || newId('marks'), roll:st.roll, exam:exam.value, subject:r.old?.subject || r.subject, got:r.got.value, total:r.total.value, absent:r.absent.checked}));
+    emptied.forEach(r => drop('marks', r.old.id));
+    rows.forEach(r => drafts.delete(r.key));
+    alert('Saved marks of ' + st.name + ': ' + filled.length + ' subject(s)' + (emptied.length ? ', deleted ' + emptied.length : '') + '.');
+    setTimeout(draw, 300);
+  }
+  draw();
+  return [h2('Enter Marks'),
+    el('div', {className:'singlepick noprint'}, el('label', {}, el('b', {textContent:'Student Selection'}), who), el('label', {}, el('b', {textContent:'Examgroup Selection'}), exam)),
+    el('div', {className:'card markscard'}, header, list)];
+}
+
 function resultSheet(){
   const cls = el('select', {onchange:() => draw()}, ...options(classes(), 'Select class'));
   const exam = el('select', {onchange:() => draw()}, ...options(examNames(), 'Select exam'));
@@ -2827,7 +2911,7 @@ const PAGES = [
   '3. Examination',
   ['Add Exam Group','settings',R('examgroups'),'settings'],['Combine Exam Groups','settings',addOnly('combined'),'settings'],['View Combine Groups','settings',R('combined')],['Grade Setting','settings',R('grades'),'settings'],
   ['Add Paper / Subject','settings',R('subjects'),'settings'],['Create Datesheet','datesheet',R('datesheet')],['Issue Roll No Slips','datesheet',slips],['Print Date Sheet','datesheet',datesheetPrint],
-  ['Bubble Answer Sheets','marks',bubblePage],['Empty Marks Sheet','marks',awardList],['Enter Marks Classwise','marks',marksEntry,'marks'],['Update Marks Classwise','marks',marksEntry,'marks'],['Single Marks Entry','marks',R('marks')],['Delete Exam Entry','marks',deleteExam,'marks'],
+  ['Bubble Answer Sheets','marks',bubblePage],['Empty Marks Sheet','marks',awardList],['Enter Marks Classwise','marks',marksEntry,'marks'],['Update Marks Classwise','marks',marksEntry,'marks'],['Single Marks Entry','marks',singleMarks,'marks'],['Delete Exam Entry','marks',deleteExam,'marks'],
   ['Filled Marks Sheet','marks',filledSheet],['Generate Result','marks',resultSheet],['Class Wise Report','marks',() => classResult('Class Wise Report', l => l)],['Section Wise Report','marks',() => classResult('Section Wise Report', l => l)],
   ['Exam Summary','marks',analysis],['Overall Top Ten','marks',topTen],['Position List Classwise','marks',() => classResult('Position List Classwise', l => l.filter(r => r.passed))],['Issue DMC','marks',() => dmc()],['Issue Combine DMC','marks',combineDmc],['Report Card','marks',reportCard],
   '4. Fee Corner',
