@@ -2907,7 +2907,7 @@ const PAGES = [
   ['ID Card Setting','settings',optionPage('ID Card Setting', [['idValid','Valid until'],['idNote','Footer text']]),'settings'],
   '2. Students',
   ['Add New Student','students',addStudent,'students'],['Import from Excel','students',importPage,'students'],['Students Management','students',pre => register('students', pre)],['Student Reports','students',studentReports],['Students Detail List','students',studentLists],['No. of Students per Class','students',perClass],
-  ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Delete Student','settings',deleteStudent,'students'],['Delete All Students','settings',deleteAllStudents,'settings'],['Student Reports','students',reports],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
+  ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Delete Student','settings',deleteStudent,'students'],['Delete All Students','settings',deleteAllStudents,'settings'],['Student Reports','students',studentReports],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
   '3. Examination',
   ['Add Exam Group','settings',R('examgroups'),'settings'],['Combine Exam Groups','settings',addOnly('combined'),'settings'],['View Combine Groups','settings',R('combined')],['Grade Setting','settings',R('grades'),'settings'],
   ['Add Paper / Subject','settings',R('subjects'),'settings'],['Create Datesheet','datesheet',R('datesheet')],['Issue Roll No Slips','datesheet',slips],['Print Date Sheet','datesheet',datesheetPrint],
@@ -2978,8 +2978,16 @@ function menu(name){
 const subs = [];
 function remember(name){
   const now = history.state;
-  if (!now?.page || now.menu) history.replaceState({page:name}, '');
-  else if (now.page !== name || now.sub !== undefined) history.pushState({page:name}, '');
+  const url = pageUrl(name); // the page name is kept in the address, so Refresh stays on it
+  if (!now?.page || now.menu) history.replaceState({page:name}, '', url);
+  else if (now.page !== name || now.sub !== undefined) history.pushState({page:name}, '', url);
+}
+const pageUrl = name => '#' + encodeURIComponent(name);
+// the page that was open before a refresh
+function lastPage(){
+  let name = history.state?.page;
+  if (!name) try { name = decodeURIComponent(location.hash.slice(1)); } catch { name = ''; }
+  return name || 'Dashboard';
 }
 // opens a screen inside a page (profile, ID card) so that Back closes only that screen
 function subScreen(render){
@@ -3006,7 +3014,7 @@ function show(name, prefill, fromBack){
   $('main').replaceChildren(el('div', {className:'printhead'}, el('b', {textContent:school().name}), el('div', {textContent:[school().address, school().phone ? 'Phone: ' + school().phone : ''].filter(Boolean).join(' | ')})), ...PAGES.find(x => x[0] === name)[2](prefill));
   $('nav').className = '';
   $('nav').replaceChildren(el('div', {className:'brand'}, el('img', {src:LOGO, alt:''}), el('div', {}, 'AL-FAJAR', el('small', {textContent:role.charAt(0).toUpperCase() + role.slice(1) + (school().year ? ' · ' + school().year : '')}))), ...menu(name),
-    el('button', {textContent:'Logout', onclick:() => auth.signOut().then(() => location.reload())}));
+    el('button', {textContent:'Logout', onclick:() => auth.signOut().then(() => { history.replaceState(null, '', location.pathname); location.reload(); })}));
 }
 $('menu').onclick = () => {
   if ($('nav').classList.toggle('open')) history.pushState({page:current, menu:true}, '');
@@ -3056,7 +3064,10 @@ auth.onAuthStateChanged(async user => {
     })));
     screen('app');
     chip();
-    show('Dashboard');
+    const start = lastPage();
+    history.replaceState({page:start}, '', pageUrl(start));
+    show(start);
+    if (current !== start) history.replaceState({page:current}, '', pageUrl(current));
     if (missingRules) alert('Some new features need the new Firebase rules. Please publish them.');
   } catch (err) {
     screen('login', 'Could not load data: ' + err.message + ' (Have you published the new Firebase rules?)');
