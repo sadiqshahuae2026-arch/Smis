@@ -57,6 +57,12 @@ nav h4{color:#93c5fd;margin:12px 18px 4px;font-size:11px;text-transform:uppercas
 .tickbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:8px 0}
 .sheettick{display:block;grid-column:1/-1;font-weight:600;padding:8px 0}
 tr.ticked td,.picker label.on{background:#fff3c4}
+.markpick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}.markpick.two{grid-template-columns:1fr 1fr;gap:40px}
+.markpick label{display:flex;flex-direction:column;gap:4px;font-size:13px;min-width:0}.markpick select{width:100%;min-width:0}
+.bluebar{background:#007bff;color:#fff;padding:12px 14px;border-radius:8px 8px 0 0;font-weight:600;margin-bottom:8px}
+.marksgrid table,table.marksgrid{width:100%}.marksgrid td,.marksgrid th{border:1px solid #dee2e6;vertical-align:top;white-space:normal;word-break:normal;overflow-wrap:break-word}.marksgrid input[type=number]{width:100%;min-width:64px;box-sizing:border-box;margin:0}
+.marksgrid .absent{display:flex;gap:4px;align-items:center;font-size:11px;margin-top:4px}.marksgrid .absent input{width:auto;margin:0}
+@media screen and (max-width:600px){.markscard{padding:8px}.marksgrid table,table.marksgrid{font-size:10.5px}.marksgrid td,.marksgrid th{padding:5px 3px}.marksgrid input[type=number]{min-width:52px;font-size:12px;padding:7px 3px}.marksgrid th{font-size:8.5px;letter-spacing:0;text-transform:none}.marksgrid td:nth-child(3),.marksgrid td:nth-child(4){font-size:9.5px}.marksgrid .absent{font-size:9px;gap:2px}}
 .entries{display:block;margin-bottom:8px}.entries select{width:auto;display:inline-block}
 .exports{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}.colbox{border:1px solid #cbd5e1;border-radius:8px;padding:8px}.colbox[hidden],.actmenu[hidden]{display:none}.colbox label{display:inline-block;margin:4px 10px 4px 0}
 .actmenu{display:flex;flex-direction:column;gap:4px;margin-top:4px;min-width:130px}
@@ -1130,37 +1136,86 @@ const isAbsent = m => !!m.absent && !num(m.got);
 const examNames = () => [...new Set([...db.marks.map(m => m.exam), ...setup('combined').map(x => x.name)])].sort();
 
 function marksEntry(){
-  const cls = el('select', {onchange:() => draw()}, ...options(classes(), 'Select class'));
-  const exam = el('input', {placeholder:'Exam (e.g. Mid Term)', onchange:() => draw()});
-  const subject = el('input', {placeholder:'Subject', onchange:() => draw()});
-  const total = el('input', {type:'number', min:1, placeholder:'Total marks', value:100});
-  const list = el('div');
+  const unique = a => [...new Set(a.map(x => String(x || '').trim()).filter(Boolean))];
+  const byNumber = (a, b) => String(a).localeCompare(String(b), undefined, {numeric:true});
+  // a dropdown that also lets the teacher type a new value
+  const OTHER = '+ Other...';
+  function chooser(first, values, onchange){
+    const sel = el('select');
+    let last = '';
+    const fill = (list, keep = '') => { sel.replaceChildren(...options(unique([...list, keep]), first), el('option', {value:OTHER, textContent:OTHER})); sel.value = last = keep; };
+    sel.onchange = () => {
+      if (sel.value === OTHER){
+        const typed = (prompt(first.replace('Select', 'Type the')) || '').trim();
+        if (!typed){ sel.value = last; return; }
+        if (![...sel.options].some(o => o.value === typed)) sel.insertBefore(el('option', {value:typed, textContent:typed}), sel.lastChild);
+        sel.value = typed;
+      }
+      if (dirty() && !confirm('Marks on this page are not saved. Continue without saving?')){ sel.value = last; return; }
+      last = sel.value; onchange();
+    };
+    fill(values);
+    return {sel, fill};
+  }
   let boxes = [];
-  const find = roll => db.marks.find(m => m.roll === roll && m.exam === exam.value.trim() && m.subject === subject.value.trim());
-  function draw(){
+  const dirty = () => boxes.some(b => b.box.value !== b.saved.got || b.absent.checked !== b.saved.absent);
+  const year = school().year || new Date().getFullYear();
+  const cls = chooser('Select Class', unique(active().map(x => x.cls)).sort(byNumber), () => { section.fill(sectionList()); paper.fill(paperList()); total.fill(totals, '100'); draw(); });
+  const sectionList = () => unique(active().filter(x => x.cls === cls.sel.value).map(x => x.section)).sort();
+  const section = chooser('Select Section', [], () => draw());
+  const exam = chooser('Select Examgroup', [...examNames(), ...names('examgroups'), ...db.datesheet.map(d => d.exam), 'Mid Term Examination ' + year, 'Final Term Examination ' + year], () => draw());
+  const paperList = () => unique([...names('subjects'), ...setup('assign').filter(a => String(a.cls).startsWith(cls.sel.value)).map(a => a.name), ...db.marks.map(m => m.subject),
+    'English', 'Urdu', 'Mathematics', 'Science', 'Islamiyat', 'Pak Studies', 'Pashto', 'Computer']);
+  const paper = chooser('Select Paper', paperList(), () => {
+    const old = members().map(x => find(x.roll)).find(Boolean);
+    total.fill(totals, old ? String(old.total) : total.sel.value || '100');
+    draw();
+  });
+  const totals = ['10','15','20','25','30','40','50','60','70','75','80','90','100','150'];
+  const total = chooser('Select Total Marks', totals, () => draw(true));
+  total.fill(totals, '100');
+  const header = el('div', {className:'bluebar'}), list = el('div');
+  const members = () => active().filter(x => x.cls === cls.sel.value && (!section.sel.value || x.section === section.sel.value))
+    .sort((a, b) => byNumber(a.rollNo || a.roll, b.rollNo || b.roll));
+  const find = roll => db.marks.find(m => m.roll === roll && m.exam === exam.sel.value && m.subject === paper.sel.value);
+  function draw(keepTyped){
+    const typed = new Map(keepTyped ? boxes.map(b => [b.s.roll, [b.box.value, b.absent.checked]]) : []);
+    header.textContent = 'Enter Marks' + (cls.sel.value ? ' of ' + cls.sel.value + ' ' + section.sel.value : '') + (exam.sel.value ? ' For ' + exam.sel.value : '');
     boxes = [];
-    if (!cls.value || !exam.value.trim() || !subject.value.trim()) return list.replaceChildren(p('Choose class, exam and subject.'));
-    const rows = active().filter(s => classOf(s) === cls.value).map(s => {
-      const old = find(s.roll);
-      const box = el('input', {type:'number', min:0, step:'any', value:old?.got ?? ''});
-      const absent = el('input', {type:'checkbox', checked:!!old?.absent, onchange:() => { box.value = absent.checked ? 0 : ''; box.disabled = absent.checked; }});
-      box.disabled = absent.checked;
-      boxes.push({s, box, absent});
-      return [s.roll, s.name, box, absent];
+    const missing = [!cls.sel.value && 'Class', !exam.sel.value && 'Examgroup', !paper.sel.value && 'Paper', !total.sel.value && 'Total Marks'].filter(Boolean);
+    if (missing.length) return list.replaceChildren(p('Please select: ' + missing.join(', ') + '.'));
+    const found = members();
+    if (!found.length) return list.replaceChildren(p('No students in this class and section.'));
+    const rows = found.map((s, i) => {
+      const old = find(s.roll), saved = {got:old ? String(old.got ?? '') : '', absent:!!old?.absent};
+      const [got, away] = typed.get(s.roll) || [saved.got, saved.absent];
+      const box = el('input', {type:'number', min:0, step:'any', inputMode:'decimal', placeholder:'Enter Marks', value:got});
+      box.onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); boxes[i + 1]?.box.focus(); } };
+      const absent = el('input', {type:'checkbox', checked:away, onchange:() => { box.value = absent.checked ? '0' : ''; box.disabled = absent.checked; }});
+      box.disabled = away;
+      boxes.push({s, box, absent, saved});
+      return [s.rollNo || '', s.roll, s.name, s.father || '', s.cls, s.section || '', el('div', {}, box, el('label', {className:'absent'}, absent, ' Absent'))];
     });
-    list.replaceChildren(table(['Adm No','Name','Obtained','Absent'], rows), button('Save All Marks', saveAll));
+    const grid = table(['Roll/ID', 'Adm No', 'Name', 'F_Name', 'Class', 'Section', 'Marks Obtained'], rows);
+    grid.classList.add('marksgrid');
+    list.replaceChildren(grid, button('Save All Marks', saveAll));
   }
   function saveAll(){
-    const max = num(total.value), filled = boxes.filter(b => b.box.value !== '');
-    if (max <= 0 || filled.some(b => num(b.box.value) > max || num(b.box.value) < 0)) return alert('Check the total and obtained marks.');
-    filled.forEach(({s, box, absent}) => {
-      const e = exam.value.trim(), sub = subject.value.trim();
-      put('marks', {id: find(s.roll)?.id || newId('marks'), roll:s.roll, exam:e, subject:sub, got:box.value, total:total.value, absent:absent.checked});
+    const max = num(total.sel.value), filled = boxes.filter(b => b.box.value !== '');
+    if (!filled.length) return alert('Type the marks first.');
+    const wrong = filled.find(b => num(b.box.value) > max || num(b.box.value) < 0);
+    if (wrong) return alert(wrong.s.name + ': marks must be from 0 to ' + max + '.');
+    filled.forEach(b => {
+      put('marks', {id: find(b.s.roll)?.id || newId('marks'), roll:b.s.roll, exam:exam.sel.value, subject:paper.sel.value, got:b.box.value, total:total.sel.value, absent:b.absent.checked});
+      b.saved = {got:b.box.value, absent:b.absent.checked};
     });
     alert('Saved ' + filled.length + ' result(s).');
   }
   draw();
-  return [h2('Marks Entry'), card(cls, exam, subject, total, list)];
+  const field = (title, control) => el('label', {}, el('b', {textContent:title}), control.sel);
+  return [h2('Enter Marks'),
+    el('div', {className:'markpick noprint'}, field('Class Selection', cls), field('Section Selection', section), field('Examgroup Selection', exam)),
+    el('div', {className:'card markscard'}, header, el('div', {className:'markpick two noprint'}, field('Select Paper', paper), field('Select Total Marks', total)), list)];
 }
 function resultSheet(){
   const cls = el('select', {onchange:() => draw()}, ...options(classes(), 'Select class'));
