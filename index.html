@@ -387,6 +387,41 @@ form.noprint label .photobox{margin:0 0 4px}
 .cel i{font-style:normal;font-size:11px;font-weight:700;background:#1c1c1e;color:#fff;border-radius:12px;padding:2px 9px;white-space:nowrap}
 .pform{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-bottom:8px}
 .pform label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700}.pform input,.pform select{width:100%;box-sizing:border-box;margin:0;font-weight:400}
+
+/* ---------- professional theme ---------- */
+body{background:#f1f4f9;font-family:Poppins,Segoe UI,Arial,sans-serif}
+.hero{display:flex;align-items:center;gap:12px;background:linear-gradient(120deg,#14254a,#27498a);color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:14px;box-shadow:0 6px 16px #14254a33;border-bottom:4px solid #f2b705}
+.hero>div{flex:1;min-width:0}.hero h2{margin:0;font-size:19px;color:#fff;line-height:1.3}.hero small{display:block;color:#c7d6f5;font-size:11px}
+.heroicon{width:44px;height:44px;border-radius:12px;background:#ffffff1f;display:flex;align-items:center;justify-content:center;flex:none;color:#f2b705}.heroicon svg{width:24px;height:24px}
+.herodate{font-size:11px;background:#f2b705;color:#14254a;font-weight:700;border-radius:20px;padding:4px 10px;white-space:nowrap}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px;margin-bottom:14px}.tiles:empty{display:none}
+.tile{text-align:left;background:#fff;border:0;border-left:5px solid #1e3a6e;border-radius:10px;padding:10px 12px;box-shadow:0 2px 8px #14254a1a;cursor:pointer;font:inherit;color:#14254a}
+.tile small{display:block;color:#64748b;font-size:11px}.tile b{font-size:19px}
+.tile.green{border-color:#15803d}.tile.red{border-color:#b91c1c}.tile.gold{border-color:#f2b705}.tile.blue{border-color:#2563eb}
+main .card{border-radius:12px;border:1px solid #e3e8f2;box-shadow:0 3px 12px #14254a12}
+main .card>h3{color:#14254a;margin-top:0;padding-bottom:8px;border-bottom:2px solid #f2b705}
+.card.formcard{padding:0}.formcard>h3,main .card.formcard>h3{margin:0;background:#1e3a6e;color:#fff;border-bottom:3px solid #f2b705;padding:12px 16px;font-size:14px}
+input:not([type=checkbox]):not([type=radio]),select,textarea{border:1px solid #c5cfe0;border-radius:8px;background:#fff;font-family:inherit}
+input:focus,select:focus,textarea:focus{outline:2px solid #2563eb55;border-color:#2563eb}
+.btn{border-radius:8px;font-weight:600;font-family:inherit;box-shadow:0 2px 5px #14254a33}
+main .scroll{border:1px solid #dbe2ee;border-radius:10px;margin-top:8px}
+main .scroll>table th{background:#1e3a6e;color:#fff;font-size:12px;letter-spacing:.3px;border-color:#33528f}
+main .scroll>table td{font-size:13px;border-color:#e3e8f2}
+main .scroll>table tbody tr:nth-child(even) td{background:#f6f8fc}
+main .scroll>table tbody tr:hover td{background:#eaf1ff}
+main .scroll>table tbody tr.ticked td{background:#fff3c4}
+main .paper .scroll{border:0;border-radius:0}main .paper .scroll>table th{background:#e8eefb;color:#14254a;border-color:#94a3b8}
+nav details button::before{content:'›';color:#f2b705;margin-right:8px;font-weight:700}
+.printfoot{display:none}
+.printhead img{width:64px;height:64px;object-fit:contain;flex:none}.printhead>div{flex:1}.printhead h4{margin:6px 0 0;font-size:15px;text-transform:uppercase;letter-spacing:1px}.printhead small{color:#475569}
+@media screen and (max-width:600px){.hero{padding:12px}.hero h2{font-size:16px}.heroicon{width:36px;height:36px}.herodate{display:none}}
+@media print{body{background:#fff}
+.printhead{display:flex;align-items:center;gap:10px}
+main:has(.head,.idcard,.fv,.paper) .printhead,main:has(.head,.idcard,.fv,.paper) .printfoot{display:none}
+main .card{border:0;box-shadow:none}main .scroll{border:0;overflow:visible;border-radius:0}
+main .scroll>table th{background:#e8eefb;color:#000;border:1px solid #555}main .scroll>table td{border:1px solid #555;white-space:normal}
+main .scroll>table tbody tr:hover td{background:none}
+.printfoot{display:flex;justify-content:space-between;margin-top:45px;break-inside:avoid}.printfoot span{border-top:1px solid #000;padding-top:4px;min-width:140px;text-align:center}}
 </style>
 </head>
 <body>
@@ -696,7 +731,7 @@ function register(key, prefill){
   const {title, list:listName, coll = key} = MODULES[key];
   const fields = MODULES[key].fields.map(([f, l, t, c]) => [f, l, t, typeof c === 'function' ? c() : c]);
   const source = () => listName ? setup(listName) : db[coll];
-  const {show:only, labelled, heading} = MODULES[key];
+  const {show:only, heading} = MODULES[key], labelled = true;
   const all = fields.filter(f => f[2] !== 'photo');
   const columns = only ? all.filter(f => only.includes(f[0])) : all;
   const heads = columns.map(f => f[1].replace('*', ''));
@@ -791,7 +826,7 @@ function register(key, prefill){
     setTimeout(() => { const i = shown.findIndex(x => x.item.id === id); if (i >= 0) [...list.querySelectorAll('tbody tr')][i].querySelectorAll('button')[1].click(); });
   }
   const found = card(search, printButton(), button('Excel (CSV)', () => csv(key, all.map(f => f[1].replace('*', '')), shown.map(r => all.map(([f,, type]) => type === 'student' ? studentName(r.item[f]) : (r.item[f] || '')))), 'noprint'), list);
-  return [h2(title), ...(isStudents ? [found] : []), ...(canWrite(coll) ? [heading ? el('div', {className:'card formcard noprint'}, el('h3', {textContent:'Add / Update ' + heading}), form) : card(form)] : []), ...(key === 'students' && canWrite(key) ? [promotion(), importer()] : []),
+  return [h2(title), ...(isStudents ? [found] : []), ...(canWrite(coll) ? [el('div', {className:'card formcard noprint'}, el('h3', {textContent:'Add / Update ' + (heading || title)}), form)] : []), ...(key === 'students' && canWrite(key) ? [promotion(), importer()] : []),
     ...(isStudents ? [] : [found])];
 }
 
@@ -3097,7 +3132,10 @@ function show(name, prefill, fromBack){
   current = name;
   refresh = () => {};
   $('title').textContent = school().name;
-  $('main').replaceChildren(el('div', {className:'printhead'}, el('b', {textContent:school().name}), el('div', {textContent:[school().address, school().phone ? 'Phone: ' + school().phone : ''].filter(Boolean).join(' | ')})), ...PAGES.find(x => x[0] === name)[2](prefill));
+  $('main').replaceChildren(el('div', {className:'printhead'}, el('img', {src:LOGO, alt:''}), el('div', {}, el('b', {textContent:school().name}),
+    el('div', {textContent:[school().address, school().phone ? 'Phone: ' + school().phone : '', school().regNo ? 'Reg No: ' + school().regNo : ''].filter(Boolean).join(' | ')}),
+    el('h4', {textContent:name}), el('small', {textContent:'Printed on ' + today()}))), ...PAGES.find(x => x[0] === name)[2](prefill));
+  decorate(name);
   $('nav').className = '';
   $('nav').replaceChildren(el('div', {className:'brand'}, el('img', {src:LOGO, alt:''}), el('div', {}, 'AL-FAJAR', el('small', {textContent:role.charAt(0).toUpperCase() + role.slice(1) + (school().year ? ' · ' + school().year : '')}))), ...menu(name),
     el('button', {textContent:'Logout', onclick:() => auth.signOut().then(() => { history.replaceState(null, '', location.pathname); location.reload(); })}));
@@ -3108,6 +3146,57 @@ $('menu').onclick = () => {
 };
 
 // ---------- Login ----------
+// ---------- Page header, summary cards and print heading ----------
+function sectionOf(name){
+  let heading = '';
+  for (const x of PAGES){ if (typeof x === 'string') heading = x; else if (x[0] === name) return heading.replace(/^\d+\.\s*/, ''); }
+  return '';
+}
+function summaryCards(section){
+  const day = today(), month = day.slice(0, 7), sum = list => list.reduce((t, x) => t + num(x.amount), 0);
+  const cash = v => hideAmounts ? 'Rs ••••' : money(v);
+  const cards = [];
+  const add = (label, value, tone, page) => cards.push(el('button', {type:'button', className:'tile ' + tone, onclick:() => page && show(page)},
+    el('small', {textContent:label}), el('b', {textContent:value})));
+  if (['Fee Corner','Accounts'].includes(section) && canRead('fees')){
+    const dues = active().reduce((t, x) => { const b = balance(x, month); return t + Math.max(0, b.current + b.arrears); }, 0);
+    add('Collected today', cash(sum(db.fees.filter(f => f.date === day))), 'green', 'Fee Receipts');
+    add('Collected this month', cash(sum(db.fees.filter(f => String(f.date).startsWith(month)))), 'blue', 'Income List');
+    add('Total dues', cash(dues), 'red', 'Dues List');
+    if (canRead('expenses')) add('Expenses this month', cash(sum(db.expenses.filter(x => String(x.date).startsWith(month)))), 'gold', 'Expense List');
+  } else if (section === 'Examination' && canRead('marks')){
+    add('Students', active().length, 'blue', 'Students Management');
+    add('Exams with marks', examNames().length, 'gold', 'Exam Summary');
+    add('Papers entered', new Set(db.marks.map(m => m.subject)).size, 'green', 'Add Paper / Subject');
+    add('Marks records', db.marks.length, 'red', 'Filled Marks Sheet');
+  } else if (section === 'Attendance' && canRead('attendance')){
+    const t = db.attendance.filter(a => a.date === day && a.status), n = f => t.filter(f).length, present = a => ['Present','Late'].includes(a.status);
+    add('Present today', n(present), 'green', "Student's Attendance");
+    add('Absent today', n(a => a.status === 'Absent'), 'red', 'Absentee Messages');
+    add('On leave today', n(a => a.status === 'Leave'), 'gold', "Student's Attendance");
+    add('Not marked', active().filter(x => !t.some(a => a.roll === x.roll)).length, 'blue', "Student's Attendance");
+  } else if (section === 'Messages' && canRead('messages')){
+    const withPhone = active().filter(x => x.phone).length;
+    add('Messages logged', db.messages.length, 'blue', 'View All Messages');
+    add('Parents with phone', withPhone, 'green');
+    add('Missing phone', active().length - withPhone, 'red', 'Students Management');
+  }
+  return el('div', {className:'tiles noprint'}, ...cards);
+}
+function decorate(name){
+  const main = $('main'), title = main.querySelector('h2:not(.paper h2)'), section = sectionOf(name);
+  if (name === 'Dashboard' || !title) return;
+  const hero = el('div', {className:'hero noprint'}, el('span', {className:'heroicon'}, menuIcon(section || name)));
+  title.replaceWith(hero);
+  hero.append(el('div', {}, title, el('small', {textContent:[section, name].filter(Boolean).join('  ›  ')})),
+    el('span', {className:'herodate', textContent:new Date().toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'})}));
+  let strip = summaryCards(section);
+  hero.after(strip);
+  const inner = refresh;
+  refresh = () => { inner(); const next = summaryCards(section); strip.replaceWith(next); strip = next; };
+  if (['Fee Corner','Accounts','Attendance','Examination'].includes(section))
+    main.append(el('div', {className:'printfoot'}, el('span', {textContent:'Prepared by'}), el('span', {textContent:'Checked by'}), el('span', {textContent:'Principal'})));
+}
 function screen(name, message = ''){
   $('login').style.display = name === 'login' ? '' : 'none';
   $('app').style.display = name === 'app' ? '' : 'none';
