@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AL-FAJAR SMIS</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f3a6e">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap">
 <style>
 *{box-sizing:border-box}
@@ -57,6 +62,10 @@ nav h4{color:#93c5fd;margin:12px 18px 4px;font-size:11px;text-transform:uppercas
 .tickbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:8px 0}
 .sheettick{display:block;grid-column:1/-1;font-weight:600;padding:8px 0}
 tr.ticked td,.picker label.on{background:#fff3c4}
+#install{display:block;margin:10px auto}#install[hidden]{display:none}
+.ticklist{grid-column:1/-1;width:100%}
+@media screen and (max-width:600px){.attgrid td,.attgrid th{padding:6px 3px;font-size:12px;white-space:normal}.attgrid select{width:96px;padding:6px 2px;font-size:12px;margin:0}.attgrid input.tick{margin:0}}.markbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+@media print{.paper.onepage{break-inside:avoid;break-after:page}.paper.onepage:last-child{break-after:auto}}
 .singlepick{display:flex;flex-direction:column;gap:10px;margin-bottom:10px}.singlepick label{display:flex;flex-direction:column;gap:4px}
 .marksgrid.single input[type=number],.marksgrid input.subjectname{width:100%;min-width:0;box-sizing:border-box;margin:0}.marksgrid input.subjectname{background:#e9ecef;font-size:12px;padding:7px 4px}
 .paper.marksheet{max-width:none;margin:10px 0;padding:8px;background:#fff;color:#000;border:0!important;outline:none!important;box-shadow:none}
@@ -393,6 +402,7 @@ form.noprint label .photobox{margin:0 0 4px}
   <button type="button" class="link" id="forgot">Forgot password?</button>
 </div>
 <p id="status" class="center">Loading...</p>
+<button type="button" id="install" class="btn noprint" hidden>📲 Install App</button>
 <div id="app" style="display:none">
   <button id="menu" class="btn">☰ Menu</button>
   <div class="wrap"><nav id="nav"></nav><main id="main"></main></div>
@@ -576,6 +586,51 @@ function addTicks(){
   }
 }
 new MutationObserver(addTicks).observe($('main'), {childList:true, subtree:true});
+// pick one, several or all people with tick boxes
+function tickList(onchange = () => {}){
+  let items = [];
+  const picked = new Set();
+  const cls = el('select', {onchange:() => draw()});
+  const search = el('input', {type:'search', placeholder:'Search name, father or number...', oninput:() => draw()});
+  const all = el('input', {type:'checkbox', className:'tick'}), count = el('b'), box = el('div', {className:'picker'});
+  const shown = () => { const q = search.value.trim().toLowerCase(); return items.filter(x => (!cls.value || x.group === cls.value) && (!q || (x.name + ' ' + x.text).toLowerCase().includes(q))); };
+  const sync = () => {
+    const list = shown(), n = list.filter(x => picked.has(x.id)).length;
+    all.checked = n > 0 && n === list.length; all.indeterminate = n > 0 && n < list.length;
+    count.textContent = picked.size + ' ticked';
+  };
+  function draw(){
+    const list = shown();
+    box.replaceChildren(...(list.length ? list.map(x => {
+      const tick = el('input', {type:'checkbox', className:'tick', checked:picked.has(x.id), onchange:() => { tick.checked ? picked.add(x.id) : picked.delete(x.id); row.className = tick.checked ? 'on' : ''; sync(); onchange(); }});
+      const row = el('label', {className:picked.has(x.id) ? 'on' : ''}, tick, ' ' + x.name + ' | ' + x.text);
+      return row;
+    }) : [p('Nothing found.')]));
+    sync();
+  }
+  all.onchange = () => { shown().forEach(x => all.checked ? picked.add(x.id) : picked.delete(x.id)); draw(); onchange(); };
+  const node = el('div', {className:'ticklist noprint'}, el('div', {className:'sturow'}, cls, search),
+    el('div', {className:'tickbar'}, el('label', {}, all, ' Select all'), count), box);
+  node.set = list => {
+    items = list;
+    [...picked].forEach(id => { if (!items.some(x => x.id === id)) picked.delete(id); });
+    const keep = cls.value;
+    cls.replaceChildren(el('option', {value:'', textContent:'All classes'}), ...[...new Set(items.map(x => x.group).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, undefined, {numeric:true})).map(g => el('option', {value:g, textContent:g})));
+    cls.value = [...cls.options].some(o => o.value === keep) ? keep : '';
+    draw();
+  };
+  node.chosen = () => items.filter(x => picked.has(x.id)).map(x => x.item);
+  node.clear = () => { picked.clear(); draw(); };
+  return node;
+}
+const studentItems = list => list.map(x => ({id:x.roll, item:x, name:x.name, group:classOf(x), text:'s/o ' + (x.father || '-') + ' | ' + classOf(x) + ' | ' + x.roll}));
+// Chrome offers installation; the button appears only when it can be installed
+let installOffer = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installOffer = e; $('install').hidden = false; });
+window.addEventListener('appinstalled', () => { installOffer = null; $('install').hidden = true; });
+$('install').onclick = async () => { if (!installOffer) return; installOffer.prompt(); await installOffer.userChoice; installOffer = null; $('install').hidden = true; };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 const schoolSign = () => school().name + (school().phone ? ' (' + school().phone + ')' : '');
 const letterhead = title => el('div', {},
   el('div', {className:'head'}, el('img', {src:LOGO, alt:''}), el('div', {}, el('h2', {textContent:school().name}),
@@ -1104,7 +1159,19 @@ function daily(key){
       const s = !staff && record(x.ref)?.status === 'Absent' && student(x.ref);
       return [x.label, x.name, pick, s ? whatsapp(s.phone, 'Assalam o Alaikum. ' + s.name + ' was absent on ' + date.value + '. ' + schoolSign()) : ''];
     });
-    list.replaceChildren(rows.length ? table([staff ? 'Designation' : 'Adm No','Name','Status',''], rows) : p('No records yet.'));
+    if (!rows.length) return list.replaceChildren(p('No records yet.'));
+    const grid = table([staff ? 'Designation' : 'Adm No','Name','Status',''], rows);
+    grid.classList.add('attgrid');
+    const trs = [...grid.querySelectorAll('tbody tr')], people2 = members();
+    grid.querySelector('thead tr').prepend(el('th', {className:'noprint', textContent:'Tick'}));
+    const bar = tickGroup(trs, people2.map(x => 'att|' + key + '|' + x.ref), (tr, box) => tr.prepend(el('td', {className:'noprint'}, box)));
+    const markTicked = status => {
+      const chosen = members().filter(x => ticked.has('att|' + key + '|' + x.ref));
+      if (!chosen.length) return alert('Tick the names first.');
+      if (!date.value) return alert('Choose the date.');
+      chosen.forEach(x => mark(x.ref, status));
+    };
+    list.replaceChildren(bar, ...(canWrite(key) ? [el('div', {className:'markbar noprint'}, el('b', {textContent:'Mark ticked as: '}), ...STATUSES.map(st => button(st, () => markTicked(st))))] : []), grid);
   }
   refresh = draw;
   draw();
@@ -1323,28 +1390,35 @@ function resultSheet(){
   return [h2('Result Sheet & Merit List'), card(cls, exam, printButton(), button('Excel (CSV)', () => csv('results', heads, rows), 'noprint'), out)];
 }
 function reportCard(){
-  const who = studentSelect(db.students, () => fill());
+  const who = tickList(() => fill());
   const exam = el('select', {className:'noprint', onchange:() => draw()});
   const out = el('div');
   function fill(){
-    const keep = exam.value, names = [...new Set(db.marks.filter(m => m.roll === who.value).map(m => m.exam))];
+    const keep = exam.value, rolls = new Set(who.chosen().map(s => s.roll));
+    const names = [...new Set(db.marks.filter(m => !rolls.size || rolls.has(m.roll)).map(m => m.exam))];
     exam.replaceChildren(...options(names));
     if (names.includes(keep)) exam.value = keep;
     draw();
   }
   function draw(){
-    const s = student(who.value), r = s && results(classOf(s), exam.value).find(x => x.s.roll === s.roll);
-    if (!r) return out.replaceChildren(p('Choose a student who has marks entered.'));
-    out.replaceChildren(el('div', {className:'paper'}, letterhead('Report Card - ' + exam.value),
-      p('Name: ' + s.name + ' | Father: ' + s.father + ' | Class: ' + classOf(s) + ' | Adm No: ' + s.roll),
-      table(['Subject','Obtained','Total'], r.m.map(m => [m.subject, isAbsent(m) ? 'Absent' : m.got, m.total])),
-      h3('Total: ' + r.got + ' / ' + r.total + ' (' + r.pct.toFixed(1) + '%) Grade ' + (r.passed ? grade(r.pct) : 'F')),
-      p('Position: ' + r.position + ' | Result: ' + (r.passed ? 'PASS' : 'FAIL')),
-      signs('Class Teacher', 'Principal')));
+    const chosen = who.chosen(), cache = {};
+    if (!chosen.length) return out.replaceChildren(p('Tick one or more students.'));
+    const cards = [], missing = [];
+    chosen.forEach(s => {
+      const list = cache[classOf(s)] ??= results(classOf(s), exam.value), r = list.find(x => x.s.roll === s.roll);
+      if (!r) return missing.push(s.name);
+      cards.push(el('div', {className:'paper onepage'}, letterhead('Report Card - ' + exam.value),
+        p('Name: ' + s.name + ' | Father: ' + s.father + ' | Class: ' + classOf(s) + ' | Adm No: ' + s.roll),
+        table(['Subject','Obtained','Total'], r.m.map(m => [m.subject, isAbsent(m) ? 'Absent' : m.got, m.total])),
+        h3('Total: ' + r.got + ' / ' + r.total + ' (' + r.pct.toFixed(1) + '%) Grade ' + (r.passed ? grade(r.pct) : 'F')),
+        p('Position: ' + r.position + ' | Result: ' + (r.passed ? 'PASS' : 'FAIL')),
+        signs('Class Teacher', 'Principal')));
+    });
+    out.replaceChildren(el('p', {className:'noprint', textContent:cards.length + ' report card(s) ready.' + (missing.length ? ' No marks for: ' + missing.join(', ') : '')}), ...cards);
   }
-  refresh = fill;
-  draw();
-  return [h2('Report Card'), card(who, exam, printButton(), out)];
+  refresh = () => { who.set(studentItems(db.students)); fill(); };
+  refresh();
+  return [h2('Report Card'), card(who, exam, printButton()), out];
 }
 
 // ---------- DMC, roll number slips, award list, ID cards ----------
@@ -1466,21 +1540,23 @@ function certificates(start){
   const staffOk = canRead('staff');
   const kind = el('select', {className:'noprint', onchange:() => { fill(); draw(); }}, ...options(['School Leaving Certificate','Birth Certificate','Provisional Certificate','Sports Certificate', ...(staffOk ? ['Experience Certificate'] : []), 'Character Certificate','Transfer Certificate','Bonafide Certificate']));
   if (start) kind.value = start;
-  const who = el('select', {className:'noprint', onchange:() => draw()});
+  const who = tickList(() => draw());
   const event = el('input', {className:'noprint', placeholder:'Game / event and position', oninput:() => draw()});
   const serial = el('input', {placeholder:'Serial No', className:'noprint', oninput:() => draw()});
   const out = el('div');
   const design = designer(() => kind.value, () => draw(), () => CERT_DEFAULTS[kind.value] || ['Navy & Gold','Classic']);
   const forStaff = () => kind.value === 'Experience Certificate';
   function fill(){
-    who.replaceChildren(el('option', {value:'', textContent:forStaff() ? 'Select staff' : 'Select student'}),
-      ...(forStaff() ? db.staff.map(x => el('option', {value:x.id, textContent:x.name + ' - ' + x.post}))
-        : db.students.map(x => el('option', {value:x.roll, textContent:studentName(x.roll) + ' - ' + classOf(x)}))));
+    who.clear();
+    who.set(forStaff() ? db.staff.map(x => ({id:x.id, item:x, name:x.name, group:'', text:x.post || ''})) : studentItems(db.students));
     event.style.display = kind.value === 'Sports Certificate' ? '' : 'none';
   }
   function draw(){
-    const s = forStaff() ? db.staff.find(x => x.id === who.value) : student(who.value);
-    if (!s) return out.replaceChildren(p('Select a name. Check the wording before signing.'));
+    const chosen = who.chosen();
+    if (!chosen.length) return out.replaceChildren(p('Tick one or more names. Check the wording before signing.'));
+    out.replaceChildren(...chosen.map((s, n) => {
+    // a serial number ending in digits goes up by one on each certificate
+    const number = serial.value.replace(/\d+$/, d => String(Number(d) + n).padStart(d.length, '0'));
     const id = forStaff() ? s.name : s.name + ', child of ' + s.father + ', Admission No ' + s.roll;
     const born = s.dob ? ' The date of birth in our record is ' + s.dob + '.' : '';
     const text = {
@@ -1493,7 +1569,8 @@ function certificates(start){
       'Transfer Certificate': () => 'This is to certify that ' + id + ', of class ' + classOf(s) + ', is permitted to transfer to another school.' + born,
       'Bonafide Certificate': () => 'This is to certify that ' + id + ', is a bonafide student of class ' + classOf(s) + ' at this school.' + born
     }[kind.value]();
-    out.replaceChildren(design.apply(el('div', {className:'paper cert'}, letterhead(kind.value), p('Serial No: ' + (serial.value || '______') + '    |    Date: ' + today()), el('div', {className:'body', textContent:text}), p(school().certNote || ''), signs('Prepared By', 'School Stamp', school().signatory || 'Principal'))));
+    return design.apply(el('div', {className:'paper cert onepage'}, letterhead(kind.value), p('Serial No: ' + (number || '______') + '    |    Date: ' + today()), el('div', {className:'body', textContent:text}), p(school().certNote || ''), signs('Prepared By', 'School Stamp', school().signatory || 'Principal')));
+    }));
   }
   fill();
   draw();
@@ -1923,17 +2000,18 @@ function generate(list, month, kind, amountOf){
 const feeKinds = () => [...new Set(['Tuition','Arrears','Admission','Annual','Examination','Transport','Fine','Other', ...names('feecats')])];
 function generatePage(single){
   const cls = el('select', {}, ...options(['All classes', ...classes()]));
-  const who = studentSelect(active());
+  const who = tickList();
+  who.set(studentItems(active()));
   const month = el('input', {type:'month', value:today().slice(0, 7)});
   const kind = el('select', {}, ...options(feeKinds()));
   const amount = el('input', {type:'number', min:0, placeholder:'Amount (blank = student monthly fee)'});
   const go = () => {
-    const list = single ? active().filter(s => s.roll === who.value) : active().filter(s => cls.value === 'All classes' || classOf(s) === cls.value);
+    const list = single ? who.chosen() : active().filter(s => cls.value === 'All classes' || classOf(s) === cls.value);
     if (!list.length) return alert('Choose a student or class.');
     if (amount.value === '' && kind.value !== 'Tuition') return alert('Type the amount.');
     generate(list, month.value, kind.value, s => amount.value === '' ? num(s.fee) - num(s.discount) : num(amount.value));
   };
-  return [h2(single ? 'Generate Single Fee' : 'Generate Overall Fee'), card(single ? who : cls, month, kind, amount, button('Generate', go))];
+  return [h2(single ? 'Generate Fee for Selected Students' : 'Generate Overall Fee'), card(single ? who : cls, month, kind, amount, button('Generate', go))];
 }
 function reverseFee(){
   const month = el('input', {type:'month', value:today().slice(0, 7), onchange:() => draw()});
@@ -2071,8 +2149,14 @@ function studentReports(){
       h3('Student Reports'), list, foot)];
 }
 function struckOff(){
-  const who = studentSelect(active());
-  const strike = () => { const s = student(who.value); if (s && confirm('Strike off ' + s.name + '?')){ put('students', {...s, status:'Struck Off', leftOn:today()}); show('Struck Off Students'); } };
+  const who = tickList();
+  who.set(studentItems(active()));
+  const strike = () => {
+    const chosen = who.chosen();
+    if (!chosen.length) return alert('Tick a student first.');
+    if (!confirm('Strike off ' + chosen.length + ' student(s)? ' + chosen.slice(0, 8).map(s => s.name).join(', ') + (chosen.length > 8 ? ' ...' : ''))) return;
+    chosen.forEach(s => put('students', {...s, status:'Struck Off', leftOn:today()})); show('Struck Off Students');
+  };
   const list = db.students.filter(s => ['Struck Off','Left','Transferred'].includes(s.status));
   return [h2('Struck Off Students'), card(...(canWrite('students') ? [who, button('Strike Off', strike, 'red')] : [])),
     card(table(['Adm No','Name','Class','Status','Date',''], list.map(s => [s.roll, s.name, classOf(s), s.status, s.leftOn || '',
@@ -2235,9 +2319,10 @@ function familyView(){
   }), [f, m], () => 'Family total: ' + money(active().filter(s => s.family === f.value).reduce((t, s) => { const b = balance(s, m.value); return t + b.current + b.arrears; }, 0)));
 }
 function familyManage(){
-  const who = studentSelect(active());
+  const who = tickList();
+  who.set(studentItems(active()));
   const fam = el('select', {}, ...options(db.families.map(x => x.name), 'Select family'));
-  const link = () => { const s = student(who.value); if (!s || !fam.value) return alert('Choose student and family.'); put('students', {...s, family:fam.value}); show('Manage Family Account'); };
+  const link = () => { const chosen = who.chosen(); if (!chosen.length || !fam.value) return alert('Tick children and choose a family.'); chosen.forEach(s => put('students', {...s, family:fam.value})); show('Manage Family Account'); };
   return [h2('Manage Family Account'), card(who, fam, button('Add child to family', link)),
     card(table(['Family','Student','Class',''], active().filter(s => s.family).map(s => [s.family, s.name, classOf(s), button('Remove', () => { put('students', {...s, family:''}); show('Manage Family Account'); }, 'red')])))];
 }
@@ -2393,9 +2478,10 @@ function saleReceipt(x){
 
 // ================= Transport =================
 function assignTransport(){
-  const who = studentSelect(active());
+  const who = tickList();
+  who.set(studentItems(active()));
   const route = el('select', {}, ...options(db.transport.map(t => t.route), 'Select route'));
-  const go = () => { const s = student(who.value); if (!s || !route.value) return alert('Choose student and route.'); put('students', {...s, route:route.value}); show('Assign Students'); };
+  const go = () => { const chosen = who.chosen(); if (!chosen.length || !route.value) return alert('Tick students and choose a route.'); chosen.forEach(s => put('students', {...s, route:route.value})); show('Assign Students'); };
   return [h2('Assign Students to Routes'), card(who, route, button('Assign', go)),
     card(table(['Student','Class','Route',''], active().filter(s => s.route).map(s => [s.name, classOf(s), s.route, button('Remove', () => { put('students', {...s, route:''}); show('Assign Students'); }, 'red')])))];
 }
