@@ -422,6 +422,11 @@ main .card{border:0;box-shadow:none}main .scroll{border:0;overflow:visible;borde
 main .scroll>table th{background:#e8eefb;color:#000;border:1px solid #555}main .scroll>table td{border:1px solid #555;white-space:normal}
 main .scroll>table tbody tr:hover td{background:none}
 .printfoot{display:flex;justify-content:space-between;margin-top:45px;break-inside:avoid}.printfoot span{border-top:1px solid #000;padding-top:4px;min-width:140px;text-align:center}}
+.msgfields{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px}.msgfields label{display:flex;flex-direction:column;gap:2px;flex:1;min-width:140px;font-size:13px}.msgfields label[hidden]{display:none}.msgfields select,.msgfields input{width:100%;margin:0}
+.chat{background:#e5ddd5;border-radius:10px;padding:14px;margin-bottom:8px}.bubble{background:#dcf8c6;color:#111;border-radius:10px;padding:10px 12px;white-space:pre-wrap;box-shadow:0 1px 2px #0003;max-width:420px;line-height:1.8;unicode-bidi:plaintext}
+.warn{color:#b91c1c;font-weight:700}
+.photorow{display:flex;gap:10px;border:1px solid #dbe2ee;border-radius:10px;padding:8px;margin-bottom:8px}.photorow.needs{border-color:#f2b705;background:#fffaeb}
+.photorow img{width:64px;height:80px;object-fit:cover;border-radius:6px;flex:none}.photorow>div{flex:1;min-width:0}.photorow b{display:block;font-size:12px;overflow-wrap:anywhere}.photorow input,.photorow select{width:100%;margin:4px 0 0}
 </style>
 </head>
 <body>
@@ -859,6 +864,104 @@ function promotion(){
 }
 
 // ---------- Photo, import, payslip ----------
+// ---------- many student photos at once, matched by the file name ----------
+const plain = x => String(x || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+function matchPhoto(fileName, list){
+  const base = plain(fileName.replace(/\.[^.]+$/, '').replace(/\(\d+\)\s*$/, ''));
+  const words = base.split(' '), numbers = words.filter(w => /^\d+$/.test(w)), letters = words.filter(w => !/^\d+$/.test(w)).join(' ');
+  const has = (text, part) => part && (' ' + text + ' ').includes(' ' + part + ' ');
+  const same = n => String(n).replace(/^0+(?=\d)/, '');
+  // 1. Admission number (alone, or with that student's own name)
+  const byNumber = list.filter(x => numbers.some(n => same(n) === same(x.roll)) && (!letters || has(letters, plain(x.name)) || has(plain(x.name), letters)));
+  if (byNumber.length === 1) return {sure:byNumber[0], candidates:byNumber};
+  // 2. name, then name with father's name or class
+  let found = list.filter(x => plain(x.name) === letters);
+  if (!found.length) found = list.filter(x => has(letters, plain(x.name)));
+  const narrow = test => { const less = found.filter(test); if (less.length) found = less; };
+  if (found.length > 1) narrow(x => has(letters, plain(x.father)) && plain(x.father) !== plain(x.name));
+  if (found.length > 1) narrow(x => words.includes(plain(x.cls)) || words.includes(plain(classOf(x)).replace(/ /g, '')));
+  // only a complete match is chosen by itself; anything else is left for the user to pick
+  const exact = found.length === 1 && (plain(found[0].name) === letters || has(letters, plain(found[0].father)) || has(letters, plain(found[0].cls)));
+  const close = found.length ? found : list.filter(x => letters && (plain(x.name).startsWith(letters) || letters.startsWith(plain(x.name))));
+  return {sure:exact ? found[0] : null, candidates:close};
+}
+function shrinkPhoto(file){
+  return new Promise((done, failed) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, 240 / Math.max(img.width, img.height)), c = el('canvas', {width:Math.round(img.width * scale), height:Math.round(img.height * scale)});
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      done(c.toDataURL('image/jpeg', 0.7));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); failed(new Error('not a picture')); };
+    img.src = url;
+  });
+}
+function photoImport(){
+  const label = x => x.name + ' s/o ' + (x.father || '-') + ' | ' + classOf(x) + ' | ' + x.roll;
+  const cls = el('select', {}, ...options([...new Set(active().map(classOf))].sort((a, b) => a.localeCompare(b, undefined, {numeric:true})), 'All classes'));
+  const files = el('input', {type:'file', accept:'image/*', multiple:true});
+  const out = el('div'), summary = el('div');
+  let rows = [];
+  const pool = () => active().filter(x => !cls.value || classOf(x) === cls.value);
+  function count(){
+    const ready = rows.filter(r => r.pick.value).length;
+    summary.replaceChildren(el('h3', {textContent:rows.length + ' picture(s): ' + ready + ' ready, ' + (rows.length - ready) + ' need a name.'}),
+      ...(ready ? [button('Save ' + ready + ' photo(s)', save)] : []));
+    rows.forEach(r => r.box.classList.toggle('needs', !r.pick.value));
+  }
+  function row(file, photo){
+    const match = matchPhoto(file.name, pool());
+    const pick = el('select', {onchange:() => count()});
+    const fill = (list, chosen) => {
+      pick.replaceChildren(el('option', {value:'', textContent:list.length ? 'Choose student (' + list.length + ')' : 'No match - type a name above'}), ...list.slice(0, 40).map(x => el('option', {value:x.id, textContent:label(x) + (x.photo ? ' (has photo)' : '')})));
+      pick.value = chosen || '';
+    };
+    fill(match.candidates, match.sure?.id);
+    const search = el('input', {type:'search', placeholder:'Type name or Adm No...', oninput:() => {
+      const q = plain(search.value);
+      const list = q ? pool().filter(x => plain(x.name).startsWith(q) || String(x.roll).startsWith(q)) : match.candidates;
+      fill(list, list.length === 1 ? list[0].id : ''); count();
+    }});
+    const box = el('div', {className:'photorow'}, el('img', {src:photo, alt:''}), el('div', {}, el('b', {textContent:file.name}), search, pick));
+    return {box, pick, photo};
+  }
+  files.onchange = async () => {
+    const chosen = [...files.files], bad = [];
+    rows = []; summary.replaceChildren(); out.replaceChildren();
+    let n = 0;
+    for (const file of chosen){
+      summary.replaceChildren(p('Reading picture ' + (++n) + ' of ' + chosen.length + '...'));
+      try { const r = row(file, await shrinkPhoto(file)); rows.push(r); out.append(r.box); } catch { bad.push(file.name); }
+    }
+    count();
+    if (bad.length) summary.append(p('Could not read: ' + bad.join(', ')));
+  };
+  cls.onchange = () => { if (rows.length) { rows = []; out.replaceChildren(); summary.replaceChildren(p('Class changed. Choose the pictures again.')); files.value = ''; } };
+  async function save(){
+    const chosen = rows.filter(r => r.pick.value), ids = chosen.map(r => r.pick.value);
+    const twice = ids.find((id, n) => ids.indexOf(id) !== n);
+    if (twice) return alert('Two pictures are set to the same student: ' + (db.students.find(x => x.id === twice)?.name || '') + '. Change one of them.');
+    if (!confirm('Save ' + chosen.length + ' photo(s)? Old photos of these students will be replaced.')) return;
+    let saved = 0;
+    const failed = [];
+    summary.replaceChildren(p('Saving... keep this page open.'));
+    for (const r of chosen){
+      const {id, ...data} = db.students.find(x => x.id === r.pick.value);
+      try { await store.collection('students').doc(id).set({...data, photo:r.photo}); saved++; r.box.remove(); summary.replaceChildren(p('Saving... ' + saved + ' of ' + chosen.length)); }
+      catch (e) { failed.push(data.name); }
+    }
+    if (saved) log('saved', 'students', {name:saved + ' student photo(s)'});
+    rows = rows.filter(r => r.box.isConnected);
+    count();
+    summary.prepend(el('h3', {textContent:'Saved ' + saved + ' photo(s).' + (failed.length ? ' Not saved: ' + failed.join(', ') : '')}));
+  }
+  const field = (title, control) => el('label', {}, el('b', {textContent:title}), control);
+  return [h2('Add Student Photos'), card(
+    p('Name each picture with the student\'s Adm No (105.jpg) or full name (Ali Khan.jpg). If two students have the same name, add the father\'s name (Ali Khan Akbar Khan.jpg).'),
+    el('div', {className:'msgfields'}, field('1. Class of these pictures (optional)', cls), field('2. Choose many pictures', files)), summary, out)];
+}
 function photoPicker(hidden){
   const file = el('input', {type:'file', accept:'image/*'});
   const box = el('div', {className:'photobox'}, 'Photo');
@@ -2176,7 +2279,7 @@ function studentReports(){
     } catch (e) { alert(e.message); }
   };
   return [h2('Student Reports'),
-    ...(write ? [el('div', {className:'card noprint importbar'}, button('\u2B06 Import Excel', () => picker.click()), button('Download empty Excel form', sample, 'gray'), picker,
+    ...(write ? [el('div', {className:'card noprint importbar'}, button('\u2B06 Import Excel', () => picker.click()), button('Download empty Excel form', sample, 'gray'), button('Add Student Photos', () => show('Add Student Photos'), 'gray'), picker,
       el('small', {textContent:'Choose your Excel file. You will see a preview first; nothing is saved until you confirm.'}))] : []),
     card(el('div', {className:'noprint'}, el('label', {className:'entries'}, 'Show ', size, ' entries'), search,
       el('div', {className:'exports'}, button('Copy', copy, 'gray'), button('CSV', () => { const [h, ...r] = sheet(); csv('student-report', h, r); }, 'gray'), button('Excel', excel, 'gray'),
@@ -2441,23 +2544,87 @@ function sendQueue(table2){
   };
   return el('div', {className:'noprint'}, button('Send next by WhatsApp', next('wa')), button('Send next by SMS', next('sms'), 'gray'));
 }
+// ready messages for parents, in English and Urdu
+const MSG = {
+  'Fee reminder': ['Assalam o Alaikum, dear parent. Kindly pay the fee of {name} (class {class}) for {month} by {date1}. Thank you.\n{school}',
+    'السلام علیکم محترم والدین!\nبراہِ کرم {name} (جماعت {class}) کی ماہ {monthur} کی فیس {date1} تک جمع کروا دیں۔ شکریہ۔\n{schoolur}'],
+  'Pending dues': ['Assalam o Alaikum, dear parent. Fee dues of {amount} are pending for {name} (class {class}). Please pay them as soon as possible. If you have already paid, kindly show the receipt at the office.\n{school}',
+    'السلام علیکم محترم والدین!\n{name} (جماعت {class}) کے ذمہ {rs} روپے فیس باقی ہے۔ براہِ کرم جلد از جلد جمع کروائیں۔ اگر آپ ادا کر چکے ہیں تو رسید دفتر میں دکھا دیں۔\n{schoolur}'],
+  'Fee received': ['Assalam o Alaikum, dear parent. We have received {paid} as fee of {name} (class {class}) this month. Thank you.\n{school}',
+    'السلام علیکم محترم والدین!\nاس ماہ {name} (جماعت {class}) کی فیس {paidrs} روپے وصول ہو گئی ہے۔ شکریہ۔\n{schoolur}'],
+  'Holiday': ['Assalam o Alaikum, dear parents. The school will remain closed from {from} to {to} on account of {reason}. Classes will start again on {date1}.\n{school}',
+    'السلام علیکم محترم والدین!\n{reasonur} کی وجہ سے سکول {from} سے {to} تک بند رہے گا۔ کلاسیں {date1} سے دوبارہ شروع ہوں گی۔\n{schoolur}'],
+  'Exam notice': ['Assalam o Alaikum, dear parent. The examination of {name} (class {class}) starts on {date1}. Please help your child prepare and send him/her on time.\n{school}',
+    'السلام علیکم محترم والدین!\n{name} (جماعت {class}) کے امتحانات {date1} سے شروع ہو رہے ہیں۔ براہِ کرم بچے کی تیاری کروائیں اور وقت پر سکول بھیجیں۔\n{schoolur}'],
+  'Result': ['Assalam o Alaikum, dear parent. The result of {name} (class {class}) is ready. Please visit the school on {date1} at {time} to collect the DMC.\n{school}',
+    'السلام علیکم محترم والدین!\n{name} (جماعت {class}) کا نتیجہ تیار ہے۔ براہِ کرم ڈی ایم سی لینے کے لیے {date1} کو {time} بجے سکول تشریف لائیں۔\n{schoolur}'],
+  'Absent today': ['Assalam o Alaikum, dear parent. {name} (class {class}) is absent from school today, {date}. Please tell us the reason.\n{school}',
+    'السلام علیکم محترم والدین!\n{name} (جماعت {class}) آج {date} کو سکول سے غیر حاضر ہے۔ براہِ کرم وجہ سے آگاہ کریں۔\n{schoolur}'],
+  'Parents meeting': ['Assalam o Alaikum, dear parent. You are invited to the parents meeting on {date1} at {time}. Your presence is important for your child {name}.\n{school}',
+    'السلام علیکم محترم والدین!\n{date1} کو {time} بجے والدین کی میٹنگ ہے۔ اپنے بچے {name} کی بہتری کے لیے ضرور تشریف لائیں۔\n{schoolur}']
+};
+const OCCASIONS = [['Eid ul Fitr','عید الفطر'],['Eid ul Adha','عید الاضحیٰ'],['Ashura','عاشورہ'],['Eid Milad un Nabi','عید میلاد النبی ﷺ'],['Quaid-e-Azam Day','یومِ قائدِاعظم'],['Kashmir Day','یومِ یکجہتی کشمیر'],
+  ['Pakistan Day','یومِ پاکستان'],['Labour Day','یومِ مزدور'],['Independence Day','یومِ آزادی'],['Iqbal Day','یومِ اقبال'],['winter vacation','موسمِ سرما کی چھٹیوں'],['summer vacation','موسمِ گرما کی چھٹیوں'],['bad weather','خراب موسم']];
+const URDU_MONTHS = ['جنوری','فروری','مارچ','اپریل','مئی','جون','جولائی','اگست','ستمبر','اکتوبر','نومبر','دسمبر'];
+const URDU_SCHOOL = 'الفجر ایجوکیشن اکیڈمی اخون کلے';
 function messagePage(kind){
   return () => {
-    const defaults = {Custom:'Assalam o Alaikum. ', Dues:'Assalam o Alaikum. Fee of {amount} for {name} is pending.', Exam:'Assalam o Alaikum. Exams of {name}, class {class}, are coming. Please help your child prepare.', Absentee:'Assalam o Alaikum. {name} was absent on {date}.'};
-    const tpl = setup('templates').find(t => t.kind === kind);
-    const text = el('textarea', {rows:4, style:'width:100%', value:tpl ? tpl.text : defaults[kind] + (kind === 'Custom' ? '' : ' ' + schoolSign())});
-    const pick = el('select', {}, ...options([defaults[kind], ...setup('templates').map(t => t.text)].map(x => x), 'Use a template'));
-    const c = classFilter(), list = el('div');
+    const start = {Dues:'Pending dues', Exam:'Exam notice', Absentee:'Absent today', Holiday:'Holiday'}[kind] || '';
+    const saved = setup('templates');
+    const lang = el('select', {}, ...[['en','English'],['ur','اردو (Urdu)'],['both','English + Urdu']].map(([v, t]) => el('option', {value:v, textContent:t})));
+    const type = el('select', {}, el('option', {value:'', textContent:'Write my own message'}), ...Object.keys(MSG).map(k => el('option', {value:k, textContent:k})),
+      ...saved.map((t, n) => el('option', {value:'#' + n, textContent:'Saved: ' + String(t.text).slice(0, 40)})));
+    const field = (title, control) => el('label', {}, el('b', {textContent:title}), control);
+    const reason = el('select', {}, ...OCCASIONS.map(([en], n) => el('option', {value:n, textContent:en})));
+    const inputs = {reason:field('Reason for holiday', reason), from:field('Closed from', el('input', {type:'date'})), to:field('Closed to', el('input', {type:'date'})),
+      date1:field('Date', el('input', {type:'date'})), time:field('Time', el('input', {type:'time'}))};
+    const extraBox = el('div', {className:'msgfields'}, ...Object.values(inputs));
+    const text = el('textarea', {rows:6, dir:'auto', style:'width:100%'});
+    const c = classFilter(), bubble = el('div', {className:'bubble', dir:'auto'}), note = el('div', {className:'noprint'}), list = el('div');
+    const show2 = d => d ? d.split('-').reverse().join('-') : '';
+    function compose(){
+      if (type.value.startsWith('#')) text.value = saved[Number(type.value.slice(1))].text;
+      else if (type.value){ const [en, ur] = MSG[type.value]; text.value = lang.value === 'en' ? en : lang.value === 'ur' ? ur : en + '\n\n' + ur; }
+      else text.value = 'Assalam o Alaikum. ';
+      draw();
+    }
+    function values(){
+      const v = {}, raw = text.value, month = new Date().getMonth();
+      v.school = school().name; v.schoolur = URDU_SCHOOL;
+      v.month = new Date().toLocaleDateString('en-GB', {month:'long'}); v.monthur = URDU_MONTHS[month];
+      const [en, ur] = OCCASIONS[Number(reason.value)]; v.reason = en; v.reasonur = ur;
+      for (const key of ['from','to','date1']) v[key] = show2(inputs[key].lastChild.value);
+      v.time = inputs.time.lastChild.value;
+      const needs = {reason:/\{reason(ur)?\}/.test(raw), from:raw.includes('{from}'), to:raw.includes('{to}'), date1:raw.includes('{date1}'), time:raw.includes('{time}')};
+      Object.entries(inputs).forEach(([k, node]) => node.hidden = !needs[k]);
+      return {v, missing:Object.keys(needs).filter(k => needs[k] && !v[k])};
+    }
     function draw(){
-      let rows = active().filter(s => inClass(s, c.value)).map(s => ({s, extra:{}}));
-      if (kind === 'Dues') rows = rows.map(x => { const b = balance(x.s, today().slice(0, 7)); return {s:x.s, due:b.current + b.arrears, extra:{amount:money(b.current + b.arrears)}}; }).filter(x => x.due > 0);
-      if (kind === 'Absentee') rows = rows.filter(x => db.attendance.some(a => a.roll === x.s.roll && a.date === today() && a.status === 'Absent'));
-      const people = table(['Name','Class','Phone','Send'], rows.map(({s, extra}) => [s.name, classOf(s), s.phone || '', sendLink(s, fillTemplate(text.value, s, extra), kind)]));
+      const {v, missing} = values(), raw = text.value, month = today().slice(0, 7);
+      const dues = /\{(amount|rs)\}/.test(raw) || kind === 'Dues', paid = /\{paid(rs)?\}/.test(raw);
+      let rows = active().filter(s => inClass(s, c.value)).map(s => ({s, extra:{...v}}));
+      if (dues) rows = canRead('fees') ? rows.filter(x => { const b = balance(x.s, month), due = b.current + b.arrears; x.extra.amount = money(due); x.extra.rs = due; return due > 0; }) : [];
+      if (paid) rows = canRead('fees') ? rows.filter(x => { const got = db.fees.filter(f => f.roll === x.s.roll && String(f.date).startsWith(month)).reduce((t, f) => t + num(f.amount), 0); x.extra.paid = money(got); x.extra.paidrs = got; return got > 0; }) : [];
+      if (kind === 'Absentee' || type.value === 'Absent today') rows = rows.filter(x => db.attendance.some(a => a.roll === x.s.roll && a.date === today() && a.status === 'Absent'));
+      const fill = (x, blank) => fillTemplate(raw, x.s, blank ? {...x.extra, ...Object.fromEntries(missing.map(k => [k, '______']))} : x.extra);
+      const sample = rows[0] || {s:{name:'Ali Khan', father:'', cls:'5', section:'A'}, extra:{...v, amount:money(1500), rs:1500, paid:money(1500), paidrs:1500}};
+      bubble.textContent = fill(sample, true);
+      if (missing.length){ note.replaceChildren(el('p', {className:'warn', textContent:'Fill in the boxes above before sending.'})); return list.replaceChildren(); }
+      // messages without a child's details can be pasted into a WhatsApp group or broadcast list
+      const general = !/\{(name|father|class|amount|rs|paid|paidrs)\}/.test(raw);
+      note.replaceChildren(...(general ? [button('Copy for WhatsApp group', () => (navigator.clipboard ? navigator.clipboard.writeText(fill(sample)) : Promise.reject()).then(() => alert('Message copied. Paste it in your WhatsApp group.'), () => alert('Could not copy on this phone.')), 'gray')] : []));
+      const people = table(['Name','Class','Phone','Send'], rows.map(x => [x.s.name, classOf(x.s), x.s.phone || '', sendLink(x.s, fill(x), kind)]));
       list.replaceChildren(p(rows.length + ' parent(s). Your WhatsApp or SMS app opens with the message ready; press Send there.'), sendQueue(people), people);
     }
-    pick.onchange = () => { if (pick.value){ text.value = pick.value; draw(); } };
-    c.onchange = draw; text.onchange = draw; draw();
-    return [h2(kind + ' Messages'), card(pick, text, c, list)];
+    type.onchange = compose;
+    lang.onchange = () => { if (type.value && !type.value.startsWith('#')) compose(); };
+    [c, text, reason, ...['from','to','date1','time'].map(k => inputs[k].lastChild)].forEach(x => x.onchange = draw);
+    text.oninput = () => { bubble.textContent = text.value; };
+    const own = saved.findIndex(t => t.kind === kind);
+    type.value = own >= 0 ? '#' + own : start;
+    compose();
+    return [h2(kind + ' Messages'), card(el('div', {className:'msgfields noprint'}, field('1. Language', lang), field('2. Message', type)), extraBox, text,
+      el('h3', {textContent:'3. How the parent will see it'}), el('div', {className:'chat'}, bubble), note, field('4. Send to class', c), list)];
   };
 }
 const allMessages = () => report2('All Messages', ['Time','To','Phone','Type','Message'], () => [...db.messages].sort((a, b) => b.time.localeCompare(a.time)).map(m => [new Date(m.time).toLocaleString(), m.name, m.phone, m.kind, m.text]));
@@ -3027,7 +3194,7 @@ const PAGES = [
   ['DMC Setting','settings',optionPage('DMC Setting', [['dmcPhoto','Show photo',['Yes','No']],['dmcPosition','Show position',['Yes','No']],['dmcNote','Footer note']]),'settings'],
   ['ID Card Setting','settings',optionPage('ID Card Setting', [['idValid','Valid until'],['idNote','Footer text']]),'settings'],
   '2. Students',
-  ['Add New Student','students',addStudent,'students'],['Import from Excel','students',importPage,'students'],['Students Management','students',pre => register('students', pre)],['Student Reports','students',studentReports],['Students Detail List','students',studentLists],['No. of Students per Class','students',perClass],
+  ['Add New Student','students',addStudent,'students'],['Import from Excel','students',importPage,'students'],['Add Student Photos','students',photoImport,'students'],['Students Management','students',pre => register('students', pre)],['Student Reports','students',studentReports],['Students Detail List','students',studentLists],['No. of Students per Class','students',perClass],
   ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Delete Student','settings',deleteStudent,'students'],['Delete All Students','settings',deleteAllStudents,'settings'],['Student Reports','students',studentReports],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
   '3. Examination',
   ['Add Exam Group','settings',R('examgroups'),'settings'],['Combine Exam Groups','settings',addOnly('combined'),'settings'],['View Combine Groups','settings',R('combined')],['Grade Setting','settings',R('grades'),'settings'],
@@ -3053,7 +3220,7 @@ const PAGES = [
   ['Character','students',kindPage('Character Certificate')],['Birth','students',kindPage('Birth Certificate')],['Sports','students',kindPage('Sports Certificate')],
   ['SLC','students',kindPage('School Leaving Certificate')],['Provisional','students',kindPage('Provisional Certificate')],['Experience','staff',kindPage('Experience Certificate')],['Transfer / Bonafide','students',kindPage('Transfer Certificate')],
   '9. Messages',
-  ['Custom Messages','messages',messagePage('Custom')],['Dues Messages','charges',messagePage('Dues')],['Exam Messages','messages',messagePage('Exam')],['Absentee Messages','attendance',messagePage('Absentee')],['View All Messages','messages',allMessages],
+  ['Custom Messages','messages',messagePage('Custom')],['Holiday Messages','messages',messagePage('Holiday')],['Dues Messages','charges',messagePage('Dues')],['Exam Messages','messages',messagePage('Exam')],['Absentee Messages','attendance',messagePage('Absentee')],['View All Messages','messages',allMessages],
   '10. ID Cards',
   ['Student ID Cards','students',idPage(false)],['Employee ID Cards','staff',idPage(true)],
   '11. Family Account',
