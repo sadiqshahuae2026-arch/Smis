@@ -75,7 +75,7 @@ tr.ticked td,.picker label.on{background:#fff3c4}
 .marksheet th:last-child{width:18%}
 @media screen and (max-width:600px){.marksheet{padding:2px}.marksheet table{font-size:9px}.marksheet th,.marksheet td{padding:4px 1px;font-size:9px;letter-spacing:0;text-transform:none}}
 @media print{.paper.marksheet{padding:0;margin:0}.marksheet tr{break-inside:avoid}.marksheet table{font-size:11px}.marksheet th,.marksheet td{padding:3px 4px}.partline{margin:6px 0}}
-.banner{background:#e8f1ff;color:#0a3d91;border-left:4px solid #007bff;padding:10px 12px;border-radius:6px;font-weight:600;margin-bottom:10px}.markpick.auto{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.markpick input{width:100%;min-width:0}.bluecard .bluebar{margin:-16px -16px 12px}.bluecard .bluecard{box-shadow:none}.bluecard form .bluebar{margin:0}.center{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0}
+.banner{background:#e8f1ff;color:#0a3d91;border-left:4px solid #007bff;padding:10px 12px;border-radius:6px;font-weight:600;margin-bottom:10px}.lined input.amount{width:80px;min-width:0}.lined input.remarks{width:110px}.finders{display:flex;flex-direction:column;gap:8px}.findbox{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start}.findbox>input,.findbox>select{flex:1;min-width:0}.findbox>.stupick{flex:1;min-width:200px}.sturow{flex-wrap:wrap}.sturow>*{min-width:0;max-width:100%;flex:1 1 130px}.latefee{white-space:normal;min-width:200px}.latefee small{display:block}@media screen{.fsub th:nth-child(2),.fsub tbody tr:not(.totalrow) td:nth-child(2){position:sticky;left:0;z-index:1;background:#eef4ff;color:#14254a}}.markpick.auto{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.markpick input{width:100%;min-width:0}.bluecard .bluebar{margin:-16px -16px 12px}.bluecard .bluecard{box-shadow:none}.bluecard form .bluebar{margin:0}.center{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0}
 form.noprint.labelled.onecol{grid-template-columns:1fr;max-width:640px;padding:4px 0}.formbtns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}form.labelled>label.check{flex-direction:row;align-items:center}label.check input{width:auto}
 table.lined th,table.lined td{border:1px solid #cbd5e1}.paper.wide{max-width:none}.dsmatrix th,.dsmatrix td{border:1px solid #000!important;text-align:center;font-size:11px;padding:4px;min-width:74px}
 .paper.dmc.simple{border:1px solid #111;outline:none}.paper.dmc.five{font-size:12px;line-height:1.3;break-inside:avoid}@media print{.bluecard .bluebar{background:none;color:#000;padding:4px 0}.paper.wide{padding:8px}.dsmatrix th,.dsmatrix td{font-size:9px;min-width:0;padding:2px}}
@@ -2089,55 +2089,7 @@ MODULES.families = {title:'Family Accounts', fields:[['name','Family Name*'],['f
 MODULES.sales = {title:'Issue / Sale Products', fields:[['date','Date*','date'],['roll','Student*','student'],['item','Item*','item'],['qty','Quantity*','number'],['price','Unit Price*','number'],['paid','Amount Paid*','number']]};
 
 // ================= Generated fees =================
-function generate(list, month, kind, amountOf){
-  let made = 0;
-  list.forEach(s => {
-    const amount = amountOf(s);
-    if (amount <= 0 || db.charges.some(c => c.roll === s.roll && c.month === month && c.kind === kind)) return;
-    put('charges', {id:encodeURIComponent(month + '_' + kind + '_' + s.roll), roll:s.roll, month, kind, amount:String(amount), date:today()});
-    made++;
-  });
-  alert(made + ' fee(s) generated. Students already charged were skipped.');
-}
-const feeKinds = () => [...new Set(['Tuition','Arrears','Admission','Annual','Examination','Vacation','Stationery','Transport','Fine','Other', ...names('feecats')])];
-function generatePage(single){
-  const cls = el('select', {}, ...options(['All classes', ...classes()]));
-  const who = tickList();
-  who.set(studentItems(active()));
-  const month = el('input', {type:'month', value:today().slice(0, 7)});
-  const kind = el('select', {}, ...options(feeKinds()));
-  const amount = el('input', {type:'number', min:0, placeholder:'Amount (blank = student monthly fee)'});
-  const go = () => {
-    const list = single ? who.chosen() : active().filter(s => cls.value === 'All classes' || classOf(s) === cls.value);
-    if (!list.length) return alert('Choose a student or class.');
-    if (amount.value === '' && kind.value !== 'Tuition') return alert('Type the amount.');
-    generate(list, month.value, kind.value, s => amount.value === '' ? num(s.fee) - num(s.discount) : num(amount.value));
-  };
-  return [h2(single ? 'Generate Fee for Selected Students' : 'Generate Overall Fee'), card(single ? who : cls, month, kind, amount, button('Generate', go))];
-}
-function reverseFee(){
-  const month = el('input', {type:'month', value:today().slice(0, 7), onchange:() => draw()});
-  const kind = el('select', {onchange:() => draw()}, ...options(feeKinds().filter(k => k !== 'Arrears')));
-  const list = el('div');
-  const found = () => db.charges.filter(c => c.month === month.value && c.kind === kind.value);
-  const unpaid = () => found().filter(c => !db.fees.some(f => f.roll === c.roll && f.month === c.month && (f.kind || 'Tuition') === c.kind));
-  function draw(){ list.replaceChildren(p(found().length + ' generated, ' + unpaid().length + ' can be reversed (no payment).'), table(['Student','Amount'], found().map(c => [studentName(c.roll), money(c.amount)]))); }
-  const go = () => { if (confirm('Reverse ' + unpaid().length + ' unpaid fee(s)?')) unpaid().forEach(c => drop('charges', c.id)); };
-  refresh = draw; draw();
-  return [h2('Reverse Generated Fee'), card(month, kind, button('Reverse', go, 'red'), list)];
-}
-function feeIncrease(){
-  const cls = el('select', {}, ...options(classes(), 'Select class'));
-  const by = el('input', {type:'number', placeholder:'Increase by (Rs or %)'});
-  const mode = el('select', {}, ...options(['Rupees','Percent']));
-  const go = () => {
-    const list = active().filter(s => classOf(s) === cls.value);
-    if (!list.length || !num(by.value)) return alert('Choose class and amount.');
-    if (!confirm('Change fee for ' + list.length + ' student(s)?')) return;
-    list.forEach(s => put('students', {...s, fee:String(Math.max(0, Math.round(mode.value === 'Percent' ? num(s.fee) * (1 + num(by.value) / 100) : num(s.fee) + num(by.value))))}));
-  };
-  return [h2('Fee Increase Classwise'), card(cls, by, mode, button('Apply', go))];
-}
+const feeKinds = () => [...new Set(['Tuition','Arrears','Admission','Annual','Examination','Vacation','Stationery','Late Fee','Transport','Fine','Other', ...names('feecats')])];
 
 // ================= Generic report page =================
 function report2(title, heads, rows, controls = [], footer = () => ''){
@@ -2314,19 +2266,6 @@ function examMarks(roll, exam){
   });
 }
 // ================= Fee corner and accounts =================
-function classDiary(){
-  const c = el('select', {className:'noprint'}, ...options(classes(), 'Select class'));
-  const m = monthInput();
-  return report2('Class Wise Fee Diary', ['Adm No','Name','Monthly Fee','Paid this month','Current Due','Arrears','Sign'], () => active().filter(s => classOf(s) === c.value).map(s => {
-    const b = balance(s, m.value);
-    return [s.roll, s.name, num(s.fee) - num(s.discount), sum(db.fees.filter(f => f.roll === s.roll && f.month === m.value), 'amount'), b.current, b.arrears, ''];
-  }), [c, m]);
-}
-function feeAmounts(){
-  const c = classFilter();
-  return report2('Fee Amount List', ['Adm No','Name','Class','Monthly Fee','Discount','Net'], () => active().filter(s => inClass(s, c.value)).map(s =>
-    [s.roll, s.name, classOf(s), num(s.fee), num(s.discount), num(s.fee) - num(s.discount)]), [c], () => '');
-}
 function incomeList(){
   const m = monthInput();
   const list = () => db.fees.filter(f => f.date.startsWith(m.value));
@@ -3226,9 +3165,9 @@ function studentForm(prefill){
     if (old && old.roll !== data.roll && used(old.roll)) return alert('Admission No cannot change because this student has records.');
     const saved = {...old, ...data, id:old?.id || newId('students'), status:old?.status || 'Active'};
     put('students', saved);
-    const month = today().slice(0, 7), charge = (kind, amount) => {
+    const month = today().slice(0, 7), stamp = new Date().toISOString(), charge = (kind, amount) => {
       if (num(amount) > 0 && !db.charges.some(c => c.roll === saved.roll && c.month === month && c.kind === kind))
-        put('charges', {id:encodeURIComponent(month + '_' + kind + '_' + saved.roll), roll:saved.roll, month, kind, amount:String(num(amount)), date:today()});
+        put('charges', {id:encodeURIComponent(month + '_' + kind + '_' + saved.roll), roll:saved.roll, month, kind, amount:String(num(amount)), date:today(), at:stamp, by:auth.currentUser?.email || ''});
     };
     if (canWrite('charges')){
       charge('Arrears', arrears);
@@ -3947,6 +3886,381 @@ function profileImport(){
   return [h2('Import Student Profiles'), card(p('Choose your Student Profile file: PDF, or a saved web page (.mhtml or .html). You will see every student first. Nothing is saved until you tap Save.'), file, note, out)];
 }
 
+// ================= Fee corner, like the old software =================
+const FEES = [['admFee','Admission Fee','Admission'], ['fee','Monthly Fee','Tuition'], ['examFee','Exam Fee','Examination'], ['vacFee','Vacation Fee','Vacation'], ['statFee','Stationary Fee','Stationery'], ['fineFee','Fine','Fine']];
+const feeName = kind => FEES.find(f => f[2] === kind)?.[1] || (kind === 'Tuition' ? 'Monthly Fee' : kind);
+const structureOf = cls => setup('feestructure').find(x => x.cls === cls) || {};
+// the student's own amount; when it is blank, the amount of the class in Fee Structure
+function feeOf(s, key){
+  const own = s[key];
+  if (own !== undefined && own !== '') return num(own);
+  if (key === 'fee' && /^free$/i.test(String(s.feeStatus || '').trim())) return 0;
+  return num(structureOf(s.cls)[key]);
+}
+const chargeAmount = (s, f) => f[0] === 'fee' ? Math.max(0, feeOf(s, 'fee') - num(s.discount)) : feeOf(s, f[0]);
+function monthYear(onchange = () => {}){
+  const now = today(), y0 = Number(now.slice(0, 4));
+  const years = uniq([y0 - 3, y0 - 2, y0 - 1, y0, y0 + 1, ...db.charges.map(c => String(c.month).slice(0, 4))]).sort();
+  const m = el('select', {onchange}, ...MONTH_NAMES.map((n, i) => el('option', {value:String(i + 1).padStart(2, '0'), textContent:n})));
+  const y = el('select', {onchange}, ...options(years));
+  m.value = now.slice(5, 7); y.value = String(y0);
+  return {m, y, value:() => y.value + '-' + m.value};
+}
+const feeTypeSelect = onchange => el('select', {onchange}, el('option', {value:'', textContent:'Select Fee Type'}), ...FEES.map(f => el('option', {value:f[0], textContent:f[1]})));
+const amountInput = (value, disabled = false) => el('input', {type:'number', min:0, step:'any', inputMode:'numeric', value, disabled, className:'amount'});
+const linedTable = (heads, rows) => { const t = table(heads, rows); t.dataset.ticks = '1'; t.classList.add('lined'); return t; };
+
+// ---------- Fee Structure: one amount for every class and fee type ----------
+function feeStructure(){
+  const write = canWrite('settings'), out = el('div');
+  let boxes = [], typed = false;
+  function draw(){
+    if (typed) return;
+    const list = classNames();
+    boxes = [];
+    const t = linedTable(['Fee Type', ...list], FEES.map(f => [el('b', {textContent:f[1]}), ...list.map(cls => {
+      const box = amountInput(structureOf(cls)[f[0]] ?? '', !write);
+      box.placeholder = 'Enter fee'; box.oninput = () => typed = true;
+      boxes.push({cls, key:f[0], box});
+      return box;
+    })]));
+    out.replaceChildren(list.length ? t : p('Add students or classes first.'));
+  }
+  const update = () => {
+    let changed = 0;
+    uniq(boxes.map(b => b.cls)).forEach(cls => {
+      const old = structureOf(cls), next = {...old};
+      boxes.filter(b => b.cls === cls).forEach(b => next[b.key] = b.box.value.trim());
+      if (FEES.every(f => String(old[f[0]] ?? '') === next[f[0]])) return;
+      put('settings', {...next, id:old.id || 'fs_' + encodeURIComponent(cls), list:'feestructure', cls});
+      changed++;
+    });
+    typed = false;
+    alert(changed ? 'Fee structure updated for ' + changed + ' class(es).' : 'Nothing changed.');
+  };
+  refresh = draw; draw();
+  return [h2('Fee Structure'), blue('Fee Structure', out, el('p', {className:'noprint', textContent:'Used for every student of the class who has no amount of his or her own.' + (write ? '' : ' Only the admin or principal can change it.')}),
+    el('div', {className:'noprint'}, ...(write ? [button('Update', update)] : []), ' ', button('Print', () => print(), 'gray')))];
+}
+
+// ---------- Fee Amount Setting, Fee List, Fee Increase ----------
+function feeAmountSetting(){
+  const write = canWrite('students');
+  const at = classSection(() => draw());
+  const type = feeTypeSelect(() => draw());
+  const search = el('input', {type:'search', placeholder:'Search...', className:'noprint', oninput:() => filter()});
+  const out = el('div'), title = el('div', {className:'bluebar'});
+  let boxes = [];
+  const filter = () => { const q = search.value.trim().toLowerCase(); out.querySelectorAll('tbody tr').forEach(tr => tr.classList.toggle('offpage', !!q && !tr.textContent.toLowerCase().includes(q))); };
+  function draw(){
+    const f = FEES.find(x => x[0] === type.value);
+    title.textContent = f ? f[1] + (at.cls.value ? ' of ' + at.label() : '') : 'Select Fee Type';
+    boxes = [];
+    const members = f && at.cls.value ? at.members() : [];
+    const t = linedTable(['Roll/ID','Adm No','Name','Class','Fee Status','Amount'], members.map(s => {
+      const box = amountInput(s[f[0]] ?? '', !write);
+      box.placeholder = String(num(structureOf(s.cls)[f[0]]) || '');
+      boxes.push({s, box, key:f[0]});
+      return [s.rollNo || '', s.roll, s.name, classOf(s), s.feeStatus || '', box];
+    }));
+    out.replaceChildren(t, ...(members.length ? [] : [p('No data available in table')]), ...(members.length && write ? [el('div', {className:'noprint'}, button('Save Amounts', save))] : []));
+    filter();
+  }
+  function save(){
+    const changed = boxes.filter(b => b.box.value.trim() !== String(b.s[b.key] ?? ''));
+    if (!changed.length) return alert('Nothing changed.');
+    if (!confirm('Change the fee of ' + changed.length + ' student(s)?')) return;
+    changed.forEach(b => { b.s = {...b.s, [b.key]:b.box.value.trim()}; put('students', b.s); });
+    alert('Saved ' + changed.length + ' student(s).');
+  }
+  draw();
+  return [h2('Fee Amount Setting'), picks(field('Class Selection', at.cls), field('Section Selection', at.sec), field('Select Fee Type', type)),
+    el('div', {className:'card bluecard'}, title, search, out)];
+}
+function feeList(){
+  const type = feeTypeSelect(() => draw());
+  const out = el('div');
+  function draw(){
+    const f = FEES.find(x => x[0] === type.value);
+    if (!f) return out.replaceChildren(blue('Fee Amount List', p('Select the fee type.')));
+    const g = grid(f[1] + ' list', [['Roll/ID', s => s.rollNo || ''], ['Adm No', s => s.roll], ['Name', s => s.name || ''], ['Father Name', s => s.father || ''], ['Class', classOf], ['Fee Status', s => s.feeStatus || ''], ['Amount', s => feeOf(s, f[0])]],
+      () => active().sort((a, b) => byNum(classOf(a), classOf(b)) || byNum(a.rollNo || a.roll, b.rollNo || b.roll)), {size:25});
+    out.replaceChildren(blue('Fee Amount List - ' + f[1], g, h3('Total: ' + money(active().reduce((t, s) => t + feeOf(s, f[0]), 0)))));
+  }
+  refresh = draw; draw();
+  return [h2('Fee List'), picks(field('Select Fee Type', type)), out];
+}
+function feeIncrease(){
+  const type = feeTypeSelect(() => draw());
+  const at = classSection(() => draw());
+  const by = el('input', {type:'number', placeholder:'Rs or %', oninput:() => draw()});
+  const mode = el('select', {onchange:() => draw()}, ...options(['Rupees','Percent']));
+  const out = el('div');
+  const next = (s, key) => Math.max(0, Math.round(mode.value === 'Percent' ? feeOf(s, key) * (1 + num(by.value) / 100) : feeOf(s, key) + num(by.value)));
+  // students who pay nothing are never given a fee by an increase
+  const list = () => !type.value ? [] : (at.cls.value ? at.members() : active()).filter(s => feeOf(s, type.value) > 0);
+  function draw(){
+    const t = linedTable(['Roll/ID','Adm No','Name','Class','Fee Status','Amount','New Amount'], list().map(s => [s.rollNo || '', s.roll, s.name, classOf(s), s.feeStatus || '', feeOf(s, type.value), num(by.value) ? next(s, type.value) : '-']));
+    out.replaceChildren(t, ...(list().length ? [] : [p('No data available in table')]));
+  }
+  const apply = () => {
+    const members = list(), f = FEES.find(x => x[0] === type.value);
+    if (!f || !num(by.value) || !members.length) return alert('Select the fee type and type the increase.');
+    if (!confirm('Change ' + f[1] + ' of ' + members.length + ' student(s) (' + (at.cls.value ? at.label() : 'whole school') + ')?')) return;
+    members.forEach(s => put('students', {...s, [f[0]]:String(next(s, f[0]))}));
+    by.value = ''; setTimeout(draw, 300);
+  };
+  refresh = draw; draw();
+  return [h2('Fee Increase Classwise'), picks(field('Select Fee Type', type), field('Class (blank = all)', at.cls), field('Section', at.sec), field('Increase by', by), field('As', mode)),
+    blue('Students', out, el('div', {className:'noprint'}, button('Apply Increase', apply)))];
+}
+
+// ---------- Fee generation ----------
+function makeCharges(list, month, feeKeys, late){
+  const at = new Date().toISOString(), by = auth.currentUser?.email || '';
+  const have = new Set(db.charges.map(c => c.month + '|' + c.kind + '|' + c.roll));
+  const [y, m] = month.split('-').map(Number), before = m === 1 ? (y - 1) + '-12' : y + '-' + String(m - 1).padStart(2, '0');
+  let made = 0, skipped = 0;
+  // work out who owes from last month before adding this month's fees
+  const owing = new Set(late ? list.filter(s => { const b = balance(s, before); return b.current + b.arrears > 0; }).map(s => s.roll) : []);
+  const add = (s, kind, amount) => {
+    if (amount <= 0) return;
+    if (have.has(month + '|' + kind + '|' + s.roll)) return skipped++;
+    put('charges', {id:encodeURIComponent(month + '_' + kind + '_' + s.roll), roll:s.roll, month, kind, amount:String(amount), date:today(), at, by});
+    made++;
+  };
+  list.forEach(s => {
+    FEES.filter(f => feeKeys.includes(f[0])).forEach(f => add(s, f[2], chargeAmount(s, f)));
+    if (owing.has(s.roll)) add(s, 'Late Fee', late);
+  });
+  return {made, skipped};
+}
+function generateChecks(){
+  const chosen = new Set(), late = el('input', {type:'checkbox', className:'tick'}), lateAmount = amountInput(school().lateFine || '');
+  const t = linedTable(['Select','Fee Type'], [...FEES.map(f => [el('input', {type:'checkbox', className:'tick', onchange:e => e.target.checked ? chosen.add(f[0]) : chosen.delete(f[0])}), f[1]]),
+    [late, el('div', {className:'latefee'}, 'Late Fee  Rs ', lateAmount, el('small', {textContent:' Only for students who did not pay last month.'}))]]);
+  return {node:t, read(){
+    if (!chosen.size && !late.checked){ alert('Tick at least one fee.'); return null; }
+    if (late.checked && num(lateAmount.value) <= 0){ alert('Type the late fee amount.'); return null; }
+    return {keys:[...chosen], late:late.checked ? num(lateAmount.value) : 0};
+  }};
+}
+const madeText = r => r.made + ' fee(s) generated.' + (r.skipped ? ' ' + r.skipped + ' skipped (already generated).' : '') + (r.made || r.skipped ? '' : ' No amount is set: check Fee Structure or Fee Amount Setting.');
+function overallFee(){
+  const when = monthYear(), checks = generateChecks();
+  const go = () => {
+    const what = checks.read();
+    if (!what || !confirm('Generate fee for all ' + active().length + ' students for ' + monthName(when.value()) + '?')) return;
+    alert(madeText(makeCharges(active(), when.value(), what.keys, what.late)));
+  };
+  return [h2('Overall Fee Generation'), picks(field('Select Month', when.m), field('Select Year', when.y)), blue('Select Fees to Generate', checks.node, el('div', {className:'noprint'}, button('Generate', go)))];
+}
+function singleFee(){
+  const who = tickList(), when = monthYear(), checks = generateChecks(), out = el('div');
+  who.set(studentItems(active()));
+  const go = print2 => () => {
+    const list = who.chosen();
+    if (!list.length) return alert('Tick the student first.');
+    const what = checks.read();
+    if (!what) return;
+    const month = when.value(), r = makeCharges(list, month, what.keys, what.late);
+    if (!print2) return alert(madeText(r));
+    setTimeout(() => {
+      out.replaceChildren(el('p', {className:'noprint', textContent:madeText(r)}), printButton(), ...fourUp(list.map(s => { const b = balance(s, month); return feeVoucher({s, roll:s.roll, month, no:voucherNo(s.roll, month), arrears:b.arrears, fine:0, fee:b.current, feeLabel:'Current Fee'}); })));
+      out.scrollIntoView?.();
+    }, 400);
+  };
+  return [h2('Fee Generation Single'), el('div', {className:'card noprint'}, el('b', {textContent:'Select Student'}), who), picks(field('Select Month', when.m), field('Select Year', when.y)),
+    blue('Select Fees to Generate', checks.node, el('div', {className:'formbtns noprint'}, button('Generate', go(false)), el('span', {textContent:'OR'}), button('Generate & Print Receipt', go(true)))), out];
+}
+
+// ---------- Fee Submission ----------
+// what is still unpaid, month by month and fee by fee (the same rules as balance)
+function dueItems(s, month){
+  const normal = Math.max(0, num(s.fee) - num(s.discount)), kindOf = f => f.kind || 'Tuition';
+  const paid = (k, kind) => sum(db.fees.filter(f => f.roll === s.roll && f.month === k && kindOf(f) === kind), 'amount');
+  const charges = db.charges.filter(c => c.roll === s.roll && c.month <= month);
+  const old = charges.find(c => c.kind === 'Arrears'), base = db.charges.find(c => c.roll === s.roll && c.kind === 'Arrears');
+  const covered = k => !!base && (k < base.month || (k === base.month && !!base.includes));
+  const tuition = k => charges.find(x => x.month === k && x.kind === 'Tuition');
+  const net = k => tuition(k) ? num(tuition(k).amount) : normal;
+  let from = school().feeStart;
+  if (from && s.admitted && s.admitted.slice(0, 7) > from) from = s.admitted.slice(0, 7);
+  const months = new Set(/^\d{4}-\d{2}$/.test(from) ? monthsBetween(from, month) : []);
+  charges.forEach(c => { if (c.kind === 'Tuition' && c.month < month) months.add(c.month); });
+  const items = [];
+  if (old) items.push({month:old.month, kind:'Arrears', charge:old, left:num(old.amount) - sum(db.fees.filter(f => f.roll === s.roll && kindOf(f) === 'Arrears'), 'amount')});
+  [...months].filter(k => !covered(k)).forEach(k => items.push({month:k, kind:'Tuition', charge:tuition(k), left:net(k) - paid(k, 'Tuition')}));
+  if (!(s.admitted && s.admitted.slice(0, 7) > month) && !covered(month)) items.push({month, kind:'Tuition', charge:tuition(month), left:net(month) - paid(month, 'Tuition')});
+  charges.filter(c => c.kind !== 'Tuition' && c.kind !== 'Arrears').forEach(c => items.push({month:c.month, kind:c.kind, charge:c, left:num(c.amount) - paid(c.month, c.kind)}));
+  return items.filter(x => x.left > 0).sort((a, b) => (b.kind === 'Arrears') - (a.kind === 'Arrears') || a.month.localeCompare(b.month));
+}
+// concession comes off the newest fees, payment goes to the oldest fees first
+function takeFee(s, month, paidNow, concession, method, remarks){
+  const items = dueItems(s, month);
+  const total = items.reduce((t, x) => t + x.left, 0);
+  if (paidNow < 0 || concession < 0 || paidNow + concession > total) return null;
+  const arrearsBefore = items.filter(x => x.month < month || x.kind === 'Arrears').reduce((t, x) => t + x.left, 0);
+  let rest = concession, less = 0, lessArrears = 0;
+  for (const x of [...items].reverse()){
+    const cut = Math.min(x.left, rest);
+    if (cut <= 0) continue;
+    const c = x.charge || {id:encodeURIComponent(x.month + '_' + x.kind + '_' + s.roll), roll:s.roll, month:x.month, kind:x.kind, amount:String(Math.max(0, num(s.fee) - num(s.discount))), date:today()};
+    put('charges', {...c, amount:String(num(c.amount) - cut), concession:String(num(c.concession) + cut)});
+    x.left -= cut; rest -= cut; less += cut;
+    if (x.month < month || x.kind === 'Arrears') lessArrears += cut;
+  }
+  let money2 = paidNow;
+  for (const x of items){
+    const part = Math.min(x.left, money2);
+    if (part <= 0) continue;
+    put('fees', {id:newId('fees'), roll:s.roll, kind:x.kind, month:x.month, amount:String(part), date:today(), method, remarks});
+    money2 -= part;
+  }
+  const arrears = arrearsBefore - lessArrears;
+  return {s, month, arrears, fee:total - arrearsBefore - (less - lessArrears), paid:paidNow, concession, dues:total - concession - paidNow};
+}
+function feeSubmission(){
+  const write = canWrite('fees'), mayCut = canWrite('charges');
+  const when = monthYear(() => draw());
+  const chosen = new Set(), out = el('div'), receipts = el('div');
+  let rows = [], note = '';
+  const show2 = (list, missing) => {
+    if (!list.length) return alert(missing || 'No student found.');
+    chosen.clear(); list.forEach(s => chosen.add(s.id)); receipts.replaceChildren(); draw();
+  };
+  const search = (node, find) => el('div', {className:'findbox'}, ...node, button('Search', () => show2(find())));
+  const rollNo = el('input', {placeholder:'Roll/ID No'}), adm = el('input', {placeholder:'Adm No'}), voucher = el('input', {placeholder:'Voucher No'});
+  const byName = studentSelect(active());
+  const family = pick('Family ID', uniq(active().map(s => s.family)).sort());
+  const at = classSection(() => {});
+  const same = (a, b) => admKey(a) === admKey(b) && admKey(a) !== '';
+  const finder = el('div', {className:'card noprint finders'}, el('b', {textContent:'Find students for fee submission by any one of these:'}),
+    search([rollNo], () => active().filter(s => same(s.rollNo, rollNo.value))),
+    search([adm], () => active().filter(s => same(s.roll, adm.value))),
+    search([byName], () => active().filter(s => s.roll === byName.value)),
+    search([voucher], () => { const v = voucher.value.trim(); const roll = v.slice(v.indexOf('-') + 1); return v.includes('-') ? active().filter(s => s.roll === roll) : []; }),
+    search([family], () => family.value ? active().filter(s => s.family === family.value) : []),
+    search([at.cls, at.sec], () => at.cls.value ? at.members() : []));
+  function draw(){
+    const month = when.value();
+    const list = [...chosen].map(id => db.students.find(s => s.id === id)).filter(Boolean);
+    rows = list.map(s => {
+      const total = dueItems(s, month).reduce((t, x) => t + x.left, 0);
+      const paid = amountInput('', !write), con = amountInput('', !write || !mayCut), remarks = el('input', {placeholder:'Remarks', className:'remarks'});
+      const left = el('b', {textContent:total});
+      const row = {s, total, paid, con, remarks, left};
+      paid.placeholder = '0'; con.placeholder = '0';
+      paid.oninput = con.oninput = () => { left.textContent = total - num(paid.value) - num(con.value); sums(); };
+      return row;
+    });
+    const totals = ['total','paid','con','dues'].map(() => el('b'));
+    function sums(){
+      const t = rows.reduce((a, r) => [a[0] + r.total, a[1] + num(r.paid.value), a[2] + num(r.con.value), a[3] + r.total - num(r.paid.value) - num(r.con.value)], [0,0,0,0]);
+      totals.forEach((x, i) => x.textContent = t[i]);
+    }
+    const t = linedTable(['Roll/ID','Name','Class','Adm No','Fee Month','Total','Paid','Con','Dues','Remarks','Action'], rows.map(r => [r.s.rollNo || '', r.s.name, classOf(r.s), r.s.roll, monthName(month), r.total, r.paid, r.con, r.left, r.remarks,
+      write ? button('Submit', () => submit([r])) : '']));
+    const all = el('input', {type:'checkbox', className:'tick', disabled:!write, onchange:() => { rows.forEach(r => { r.paid.value = all.checked ? Math.max(0, r.total - num(r.con.value)) : ''; r.paid.oninput(); }); }});
+    t.querySelector('tbody').append(el('tr', {className:'totalrow'}, el('td', {colSpan:5}, el('label', {}, 'Total: ', all, el('small', {textContent:' tick to pay the full fee of all above'}))),
+      ...totals.map(x => el('td', {}, x)), el('td'), el('td')));
+    sums();
+    t.classList.add('fsub');
+    out.replaceChildren(t, ...(rows.length ? [] : [p('Search a student above.')]), ...(note ? [el('p', {textContent:note})] : []),
+      ...(rows.length > 1 && write ? [el('div', {className:'noprint'}, button('Submit All', () => submit(rows)))] : []));
+  }
+  function submit(list){
+    const doing = list.filter(r => num(r.paid.value) > 0 || num(r.con.value) > 0);
+    if (!doing.length) return alert('Type the paid amount first.');
+    const wrong = doing.find(r => num(r.paid.value) < 0 || num(r.con.value) < 0 || num(r.paid.value) + num(r.con.value) > r.total);
+    if (wrong) return alert(wrong.s.name + ': paid + concession is more than the dues (' + wrong.total + ').');
+    const paidAll = doing.reduce((t, r) => t + num(r.paid.value), 0), conAll = doing.reduce((t, r) => t + num(r.con.value), 0);
+    if (!confirm('Submit ' + money(paidAll) + (conAll ? ' and give ' + money(conAll) + ' concession' : '') + ' for ' + doing.length + ' student(s)?')) return;
+    const month = when.value();
+    const done = doing.map(r => takeFee(r.s, month, num(r.paid.value), num(r.con.value), 'Cash', r.remarks.value.trim())).filter(Boolean);
+    note = '';
+    setTimeout(() => {
+      draw();
+      const slipsOf = () => fourUp(done.map(d => feeVoucher({s:d.s, roll:d.s.roll, month:d.month, no:voucherNo(d.s.roll, d.month), arrears:d.arrears, fine:0, fee:d.fee, feeLabel:'Current Fee', paid:d.paid, dues:d.dues})));
+      receipts.replaceChildren(card(el('b', {textContent:'Fee saved for ' + done.length + ' student(s).'}), ' ', button('Show Receipt', () => receipts.replaceChildren(printButton(), ...slipsOf()), 'noprint')));
+    }, 400);
+  }
+  refresh = () => { if (![...out.querySelectorAll('input')].some(i => i.type === 'number' && i.value)) draw(); };
+  draw();
+  return [h2('Fee Submission'), picks(field('Month', when.m), field('Year', when.y)), finder, blue('Fee Submission', out), receipts];
+}
+
+// ---------- Fee Management: the generated fees and payments of one student ----------
+function feeManagement(){
+  const when = monthYear(() => draw());
+  const ids = pick('Select ID', uniq(active().map(s => s.rollNo)).sort(byNum)), adms = pick('Select Adm No', uniq(active().map(s => s.roll)).sort(byNum));
+  const byName = studentSelect(db.students);
+  const out = el('div');
+  let found = [];
+  const find = list => () => { found = list().map(s => s.id); if (!found.length) alert('No student found.'); draw(); };
+  const ask = (title, old) => { const v = prompt(title, old); return v === null || v.trim() === '' || !(Number(v) >= 0) ? null : String(Number(v)); };
+  function draw(){
+    const month = when.value();
+    out.replaceChildren(...found.map(id => db.students.find(s => s.id === id)).filter(Boolean).map(s => {
+      const b = balance(s, month);
+      const made = db.charges.filter(c => c.roll === s.roll && c.month === month), got = db.fees.filter(f => f.roll === s.roll && f.month === month);
+      return blue(s.name + ' | ' + classOf(s) + ' | Adm No ' + s.roll,
+        p('Fee of ' + monthName(month) + ': ' + money(b.current) + ' | Arrears: ' + money(b.arrears) + ' | Total due: ' + money(b.current + b.arrears)),
+        h3('Generated fees'), linedTable(['Fee','Amount','Action'], made.map(c => [feeName(c.kind), c.amount, canWrite('charges') ? el('div', {className:'noprint'},
+          button('Edit', () => { const v = ask('New amount of ' + feeName(c.kind), c.amount); if (v !== null) put('charges', {...c, amount:v}); }),
+          button('Delete', () => remove('charges', c), 'red')) : ''])),
+        h3('Payments'), linedTable(['Date','Fee','Amount','Remarks','Action'], got.map(f => [dmy(f.date), feeName(f.kind || 'Tuition'), f.amount, f.remarks || '', el('div', {className:'noprint'},
+          button('Receipt', () => subScreen(() => receipt(f))),
+          ...(canWrite('fees') ? [button('Edit', () => { const v = ask('Correct paid amount', f.amount); if (v !== null) put('fees', {...f, amount:v}); }), button('Delete', () => remove('fees', f), 'red')] : []))])));
+    }));
+  }
+  refresh = draw; draw();
+  return [h2('Fee Management'), picks(field('Month', when.m), field('Year', when.y)),
+    el('div', {className:'card noprint finders'},
+      el('div', {className:'findbox'}, ids, button('Search', find(() => active().filter(s => ids.value && String(s.rollNo) === ids.value)))),
+      el('div', {className:'findbox'}, adms, button('Search', find(() => active().filter(s => s.roll === adms.value)))),
+      el('div', {className:'findbox'}, byName, button('Search', find(() => db.students.filter(s => s.roll === byName.value))))), out];
+}
+
+// ---------- Class Wise Fee Diary and Reverse Generated Fee ----------
+function classDiary(){
+  const at = classSection(() => draw()), when = monthYear(() => draw());
+  const out = el('div');
+  function draw(){
+    if (!at.cls.value) return out.replaceChildren(el('p', {className:'noprint', textContent:'Select the class.'}));
+    const month = when.value();
+    const g = grid('fee-diary', [['Roll/ID', s => s.rollNo || ''], ['Adm No', s => s.roll], ['Name', s => s.name || ''], ['Father Name', s => s.father || ''],
+      ['Monthly Fee', s => Math.max(0, feeOf(s, 'fee') - num(s.discount))], ['Arrears', s => balance(s, month).arrears], ['Current Due', s => balance(s, month).current],
+      ['Total Due', s => { const b = balance(s, month); return b.current + b.arrears; }], ['Paid', s => sum(db.fees.filter(f => f.roll === s.roll && f.month === month), 'amount')], ['Sign', () => '']],
+      () => at.members(), {size:0});
+    out.replaceChildren(blue('Fee Diary of ' + at.label() + ' - ' + monthName(month), g));
+  }
+  refresh = draw; draw();
+  return [h2('Class Wise Fee Diary'), picks(field('Class Selection', at.cls), field('Section Selection', at.sec), field('Select Month', when.m), field('Select Year', when.y)), out];
+}
+function reverseFee(){
+  // one row for every time fees were generated
+  const batches = () => {
+    const map = new Map();
+    db.charges.filter(c => c.kind !== 'Arrears').forEach(c => {
+      const key = c.month + '|' + (c.at || c.date);
+      if (!map.has(key)) map.set(key, {month:c.month, at:c.at || '', date:c.date, by:c.by || '', list:[]});
+      map.get(key).list.push(c);
+    });
+    return [...map.values()].sort((a, b) => (a.at || a.date).localeCompare(b.at || b.date)).map((b, i) => ({...b, id:i + 1}));
+  };
+  const hasPayment = c => db.fees.some(f => f.roll === c.roll && f.month === c.month && (f.kind || 'Tuition') === c.kind);
+  const g = grid('generated-fees', [['ID', b => b.id], ['Fee Month', b => Number(b.month.slice(5)) + '/' + b.month.slice(0, 4)], ['Fees', b => uniq(b.list.map(c => feeName(c.kind))).join(', ')], ['Students', b => new Set(b.list.map(c => c.roll)).size],
+    ['Generated By', b => b.by.split('@')[0] || '-'], ['Date', b => dmy(b.date)], ['Time', b => b.at ? new Date(b.at).toLocaleTimeString('en-GB') : '-']], batches,
+    {actions:b => button('\u2716 Delete', () => {
+      const free = b.list.filter(c => !hasPayment(c)), keep = b.list.length - free.length;
+      if (!free.length) return alert('All of these fees have payments, so nothing can be reversed.');
+      if (confirm('Reverse ' + free.length + ' unpaid fee(s) of ' + monthName(b.month) + '?' + (keep ? ' ' + keep + ' with payments will stay.' : ''))) free.forEach(c => drop('charges', c.id));
+    }, 'red')});
+  refresh = g.draw;
+  return [h2('Reverse Generated Fee'), blue('Generated Fee\u2019s Data', g)];
+}
+
 const R = key => () => register(key);
 const PAGES = [
   ['Dashboard','settings',dashboard],['My Profile','settings',myProfile],
@@ -3967,9 +4281,9 @@ const PAGES = [
   ['Filled Marks Sheet','marks',filledSheet],['Generate Result','marks',generateResult],['Class Wise Report','marks',wiseResult(false)],['Section Wise Report','marks',wiseResult(true)],
   ['Exam Summary','marks',analysis],['Overall Top Ten','marks',topTen],['Position List Classwise','marks',positionList],['Issue DMC','marks',issueDmc(false)],['Issue Combine DMC','marks',issueDmc(true)],['Report Card','marks',reportCard],
   '4. Fee Corner',
-  ['Import Fees from Excel','fees',importFees,'fees'],['Print Receipts (4 per page)','fees',printReceipts],['Fee Structure','fees',R('feecats')],['Print Fee Vouchers','fees',vouchers],['Fee Amount Setting','fees',vouchers],['Fee Amount List','fees',feeAmounts],['Fee Increase Classwise','students',feeIncrease,'students'],
-  ['Generate Overall Fee','charges',() => generatePage(false),'charges'],['Generate Single Fee','charges',() => generatePage(true),'charges'],['Fee Receipts','fees',R('fees')],['Fee Submission','fees',addOnly('fees'),'fees'],
-  ['Fee Management','fees',R('fees')],['Class Wise Fee Diary','fees',classDiary],['Reverse Generated Fee','charges',reverseFee,'charges'],
+  ['Import Fees from Excel','fees',importFees,'fees'],['Print Receipts (4 per page)','fees',printReceipts],['Fee Structure','fees',feeStructure],['Print Fee Vouchers','fees',vouchers],['Fee Amount Setting','fees',feeAmountSetting],['Fee Amount List','fees',feeList],['Fee Increase Classwise','students',feeIncrease,'students'],
+  ['Generate Overall Fee','charges',overallFee,'charges'],['Generate Single Fee','charges',singleFee,'charges'],['Fee Receipts','fees',R('fees')],['Fee Submission','fees',feeSubmission,'fees'],
+  ['Fee Management','fees',feeManagement],['Class Wise Fee Diary','fees',classDiary],['Reverse Generated Fee','charges',reverseFee,'charges'],
   '5. Accounts',
   ['Income List','fees',incomeList],['Expected Income List','fees',expectedIncome],['Dues List','fees',dues],['Family Wise Dues List','fees',familyDues],
   ['Add Expenses','expenses',addOnly('expenses'),'expenses'],['Expense List','expenses',R('expenses')],['Expenses Management','expenses',cashbook],
