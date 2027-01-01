@@ -2239,7 +2239,7 @@ function studentReports(){
     } catch (e) { alert(e.message); }
   };
   return [h2('Student Reports'),
-    ...(write ? [el('div', {className:'card noprint importbar'}, button('\u2B06 Import Excel', () => picker.click()), button('Download empty Excel form', sample, 'gray'), button('Add Student Photos', () => show('Add Student Photos'), 'gray'), picker,
+    ...(write ? [el('div', {className:'card noprint importbar'}, button('\u2B06 Import Excel', () => picker.click()), button('Download empty Excel form', sample, 'gray'), button('Add Student Photos', () => show('Add Student Photos'), 'gray'), button('Import Student Profiles', () => show('Import Student Profiles'), 'gray'), picker,
       el('small', {textContent:'Choose your Excel file. You will see a preview first; nothing is saved until you confirm.'}))] : []),
     card(el('div', {className:'noprint'}, el('label', {className:'entries'}, 'Show ', size, ' entries'), search,
       el('div', {className:'exports'}, button('Copy', copy, 'gray'), button('CSV', () => { const [h, ...r] = sheet(); csv('student-report', h, r); }, 'gray'), button('Excel', excel, 'gray'),
@@ -3757,6 +3757,196 @@ const attendanceLine = s => {
   return p(a.length ? 'Attendance: present ' + a.filter(x => ['Present','Late'].includes(x.status)).length + ' of ' + a.length + ' marked days' : 'Attendance: ________');
 };
 
+// ---------- Import the old software's "Student Profile" pages (PDF or saved web page) ----------
+const PROFILE_LABELS = [['Class in which admitted','admClass'], ['Class in which studied','cls'], ['Section in which studied','section'], ['Student Name','name'], ['Date Of Birth','dob'],
+  ['Admission Date','admitted'], ['Admitted Through','admStatus'], ['Level of Study','level'], ['Blood Group','bloodGroup'], ['Fee Status','feeStatus'], ['Occupation','occupation'],
+  ['Tribe/Cast','tribe'], ['Roll No','rollNo'], ['Address','address'], ['Adress','address'], ['Adm No','roll'], ['Gender','gender'], ['CNIC','cnic'], ['Cell','phone'], ['Name','father']]
+  .sort((a, b) => b[0].length - a[0].length);
+// events are, in page order, {text:'Label value'} or {photo:source}
+function readProfiles(events){
+  const out = [];
+  let now = null, photo = null;
+  for (const e of events){
+    if (e.photo){ photo = e.photo; continue; }
+    const line = e.text.replace(/\s+/g, ' ').trim();
+    const found = PROFILE_LABELS.find(([l]) => { const a = line.toLowerCase(), b = l.toLowerCase(); return a === b || a.startsWith(b + ' '); });
+    if (!found) continue;
+    const [label, key] = found;
+    let value = line.slice(label.length).trim();
+    if (key === 'name'){ now = {photoSource:photo}; photo = null; out.push(now); }
+    if (!now || /^(nil|n\/a|null|-+)$/i.test(value)) value = '';
+    if (!now || !value) continue;
+    if (key === 'dob' || key === 'admitted') value = toDate(value);
+    if (key === 'feeStatus') value = /^ff$/i.test(value) ? 'Full Fee' : value;
+    if (key === 'gender') value = /^f/i.test(value) ? 'Female' : /^m/i.test(value) ? 'Male' : value;
+    if (value) now[key] = value;
+  }
+  return out.filter(s => s.name);
+}
+// a saved web page: plain .html, or .mhtml which also holds the pictures
+function unpackPage(bytes){
+  const raw = new TextDecoder('latin1').decode(bytes);
+  const utf8 = t => new TextDecoder().decode(Uint8Array.from(t, c => c.charCodeAt(0)));
+  const boundary = raw.slice(0, 5000).match(/boundary="?([^"\r\n;]+)/i);
+  if (!boundary) return {html:utf8(raw), pictures:new Map()};
+  let html = '';
+  const pictures = new Map();
+  raw.split('--' + boundary[1]).slice(1).forEach(part => {
+    const cut = part.search(/\r?\n\r?\n/);
+    if (cut < 0) return;
+    const head = part.slice(0, cut), type = head.match(/Content-Type:\s*([^;\r\n]+)/i)?.[1].trim().toLowerCase() || '';
+    const coding = head.match(/Content-Transfer-Encoding:\s*(\S+)/i)?.[1].toLowerCase(), place = head.match(/Content-Location:\s*(\S+)/i)?.[1];
+    let body = part.slice(cut).replace(/^(\r?\n){2}/, '');
+    if (type.startsWith('image/') && place && coding === 'base64') pictures.set(place, 'data:' + type + ';base64,' + body.replace(/\s/g, ''));
+    if (type === 'text/html' && !html){
+      if (coding === 'quoted-printable') body = body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/gi, (a, h) => String.fromCharCode(parseInt(h, 16)));
+      if (coding === 'base64') body = atob(body.replace(/\s/g, ''));
+      html = utf8(body);
+    }
+  });
+  return {html, pictures};
+}
+function pageEvents(bytes){
+  const {html, pictures} = unpackPage(bytes);
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const imgs = [...doc.querySelectorAll('img')], times = {};
+  imgs.forEach(i => { const src = i.getAttribute('src'); times[src] = (times[src] || 0) + 1; });
+  return [...doc.querySelectorAll('tr, img')].map(node => {
+    if (node.tagName === 'TR') return {text:[...node.cells].map(c => c.textContent.trim()).join(' ')};
+    const src = node.getAttribute('src') || '';
+    // the school logo repeats on every page; a student's picture appears once
+    if (times[src] > 1 && imgs.length > 2) return {text:''};
+    const data = src.startsWith('data:image/') ? src : pictures.get(src) || [...pictures].find(([k]) => src && k.endsWith(src.replace(/^[./]+/, '')))?.[1];
+    return data && !/logo/i.test(src) ? {photo:data} : {text:''};
+  });
+}
+function loadPdfReader(){
+  const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  const ready = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc ||= base + 'pdf.worker.min.js'; };
+  if (window.pdfjsLib) return Promise.resolve(ready());
+  return new Promise((resolve, reject) => document.head.append(el('script', {src:base + 'pdf.min.js', onload:() => resolve(ready()), onerror:() => reject(new Error('Check your internet and try again.'))})));
+}
+// a picture stored inside the PDF, as a small JPEG
+async function pdfPicture(page, name){
+  const store2 = name.startsWith('g_') ? page.commonObjs : page.objs;
+  const img = await new Promise(done => { const timer = setTimeout(() => done(null), 5000); store2.get(name, x => { clearTimeout(timer); done(x); }); });
+  if (!img) return null;
+  const full = el('canvas', {width:img.width, height:img.height}), pen = full.getContext('2d');
+  if (img.bitmap) pen.drawImage(img.bitmap, 0, 0);
+  else if (img.data && img.kind > 1){
+    const out = pen.createImageData(img.width, img.height), step = img.kind === 2 ? 3 : 4;
+    for (let i = 0, j = 0; j < out.data.length; i += step, j += 4) out.data.set([img.data[i], img.data[i + 1], img.data[i + 2], step === 4 ? img.data[i + 3] : 255], j);
+    pen.putImageData(out, 0, 0);
+  } else return null;
+  const scale = Math.min(1, 240 / Math.max(img.width, img.height)), small = el('canvas', {width:Math.round(img.width * scale), height:Math.round(img.height * scale)});
+  const pen2 = small.getContext('2d');
+  pen2.fillStyle = '#fff'; pen2.fillRect(0, 0, small.width, small.height);
+  pen2.drawImage(full, 0, 0, small.width, small.height);
+  return small.toDataURL('image/jpeg', 0.7);
+}
+async function pdfEvents(bytes, progress){
+  await loadPdfReader();
+  const lib = window.pdfjsLib, pdf = await lib.getDocument({data:bytes}).promise, events = [];
+  for (let n = 1; n <= pdf.numPages; n++){
+    progress('Reading page ' + n + ' of ' + pdf.numPages + '...');
+    const page = await pdf.getPage(n), view = page.getViewport({scale:1});
+    const here = [];
+    const words = (await page.getTextContent()).items.filter(i => i.str.trim()).map(i => { const [x, y] = view.convertToViewportPoint(i.transform[4], i.transform[5]); return {x, y, str:i.str}; });
+    words.sort((a, b) => a.y - b.y || a.x - b.x);
+    const lines = [];
+    words.forEach(w => { const last = lines[lines.length - 1]; if (last && w.y - last.y < 4) last.words.push(w); else lines.push({y:w.y, words:[w]}); });
+    lines.forEach(l => here.push({y:l.y, text:l.words.sort((a, b) => a.x - b.x).map(w => w.str).join(' ')}));
+    // pictures on the right half of the page are student photos (the logo is on the left)
+    const ops = await page.getOperatorList();
+    let m = [1,0,0,1,0,0];
+    const saved = [];
+    for (let i = 0; i < ops.fnArray.length; i++){
+      const fn = ops.fnArray[i], args = ops.argsArray[i];
+      if (fn === lib.OPS.save) saved.push(m);
+      else if (fn === lib.OPS.restore) m = saved.pop() || m;
+      else if (fn === lib.OPS.transform) m = lib.Util.transform(m, args);
+      else if (fn === lib.OPS.paintFormXObjectBegin){ saved.push(m); if (args[0]) m = lib.Util.transform(m, args[0]); }
+      else if (fn === lib.OPS.paintFormXObjectEnd) m = saved.pop() || m;
+      else if (fn === lib.OPS.paintImageXObject){
+        const [x, y] = view.convertToViewportPoint(m[4] + m[0] / 2 + m[2] / 2, m[5] + m[1] / 2 + m[3] / 2);
+        if (x < view.width * 0.6) continue;
+        const photo = await pdfPicture(page, args[0]);
+        if (photo) here.push({y, photo});
+      }
+    }
+    events.push(...here.sort((a, b) => a.y - b.y));
+    page.cleanup();
+  }
+  return events;
+}
+const admKey = v => String(v || '').trim().toLowerCase().replace(/^0+(?=\d)/, '');
+function profileImport(){
+  const file = el('input', {type:'file', accept:'.pdf,.html,.htm,.mhtml,.mht,application/pdf,text/html,multipart/related'});
+  const note = el('p'), out = el('div');
+  file.onchange = async () => {
+    const chosen = file.files[0];
+    if (!chosen) return;
+    out.replaceChildren(); note.textContent = 'Reading the file, please wait...';
+    try {
+      const bytes = new Uint8Array(await chosen.arrayBuffer());
+      const isPdf = String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-';
+      const list = readProfiles(isPdf ? await pdfEvents(bytes, t => note.textContent = t) : pageEvents(bytes));
+      if (!list.length){ note.textContent = 'No student profiles were found in this file. A photo or scan of the pages cannot be read. Save the Student Profile page itself as PDF.'; return; }
+      for (const s of list){
+        if (!s.photoSource) continue;
+        try { s.photo = s.photoSource.length < 60000 ? s.photoSource : await shrinkPhoto(await (await fetch(s.photoSource)).blob()); } catch { /* picture is skipped */ }
+        delete s.photoSource;
+      }
+      preview(list);
+    } catch (e){ note.textContent = 'Could not read this file: ' + e.message; }
+  };
+  function preview(list){
+    const seen = new Set();
+    const rows = list.map(s => {
+      delete s.photoSource;
+      const key = admKey(s.roll);
+      const same = key ? db.students.find(x => admKey(x.roll) === key) : null;
+      let problem = !key ? 'No Admission No' : seen.has(key) ? 'Same Adm No twice in file' : !same && !(s.cls || '').trim() ? 'No class' : '';
+      if (!problem && same && same.name && plain(same.name) !== plain(s.name)) problem = 'Name differs: software has ' + same.name;
+      seen.add(key);
+      // a different name is shown unticked, for you to decide
+      const able = !problem || problem.startsWith('Name differs');
+      return {s, same, problem, able, tick:el('input', {type:'checkbox', className:'tick', checked:!problem, disabled:!able, onchange:() => count()})};
+    });
+    const total = el('p');
+    const count = () => total.textContent = rows.filter(r => r.tick.checked).length + ' ticked of ' + rows.length + ' found. New: ' + rows.filter(r => !r.same && r.able).length +
+      ', already in software: ' + rows.filter(r => r.same).length + ', with photo: ' + rows.filter(r => r.s.photo).length + '.';
+    const t = table(['Save','Photo','Adm No','Name','Father','Class','Cell','Result'], rows.map(r => [r.tick,
+      r.s.photo ? el('img', {src:r.s.photo, alt:'', style:'width:40px'}) : '-', r.s.roll || '', r.s.name, r.s.father || '', classOf({cls:r.s.cls || '', section:r.s.section}), r.s.phone || '',
+      r.problem || (r.same ? 'Will update' : 'New student')]));
+    t.dataset.ticks = '1'; t.classList.add('lined');
+    const save = button('Save ticked students', async () => {
+      const chosen = rows.filter(r => r.tick.checked);
+      if (!chosen.length) return alert('Tick at least one student.');
+      if (!navigator.onLine) return alert('Connect to the internet first.');
+      if (!confirm('Save ' + chosen.length + ' student(s) to the school database?')) return;
+      save.disabled = true;
+      let done = 0;
+      try {
+        for (const r of chosen){
+          // details already in the software (such as fees) are kept when the file has nothing for them
+          const id = r.same?.id || newId('students');
+          const {id:old, ...data} = {status:'Active', ...r.same, ...r.s, ...(r.same ? {roll:r.same.roll} : {})};
+          await store.collection('students').doc(id).set(data);
+          note.textContent = 'Saved ' + ++done + ' of ' + chosen.length + '...';
+        }
+        log('saved', 'students', {name:done + ' student profiles'});
+        note.textContent = 'Finished. ' + done + ' student(s) saved.';
+        out.replaceChildren(button('Open Students Management', () => show('Students Management')));
+      } catch (e){ save.disabled = false; note.textContent = 'Stopped after ' + done + ' student(s): ' + e.message; }
+    });
+    note.textContent = 'Check the list, then tap Save.';
+    out.replaceChildren(total, t, save);
+    count();
+  }
+  return [h2('Import Student Profiles'), card(p('Choose your Student Profile file: PDF, or a saved web page (.mhtml or .html). You will see every student first. Nothing is saved until you tap Save.'), file, note, out)];
+}
+
 const R = key => () => register(key);
 const PAGES = [
   ['Dashboard','settings',dashboard],['My Profile','settings',myProfile],
@@ -3768,7 +3958,7 @@ const PAGES = [
   ['DMC Setting','settings',optionPage('DMC Setting', [['dmcPhoto','Show photo',['Yes','No']],['dmcPosition','Show position',['Yes','No']],['dmcNote','Footer note']]),'settings'],
   ['ID Card Setting','settings',optionPage('ID Card Setting', [['idValid','Valid until'],['idNote','Footer text']]),'settings'],
   '2. Students',
-  ['Add New Student','students',studentForm,'students'],['Import from Excel','students',importPage,'students'],['Add Student Photos','students',photoImport,'students'],['Students Management','students',studentManage],['Student Reports','students',studentReports],['Students Detail List','students',studentDetails],['Students Strength','students',studentStrength],['No. of Students per Class','students',perClass],
+  ['Add New Student','students',studentForm,'students'],['Import from Excel','students',importPage,'students'],['Import Student Profiles','students',profileImport,'students'],['Add Student Photos','students',photoImport,'students'],['Students Management','students',studentManage],['Student Reports','students',studentReports],['Students Detail List','students',studentDetails],['Students Strength','students',studentStrength],['No. of Students per Class','students',perClass],
   ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Delete Student','settings',deleteStudent,'students'],['Delete All Students','settings',deleteAllStudents,'settings'],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
   '3. Examination',
   ['Add Exam Group','settings',examGroups,'settings'],['Combine Exam Groups','settings',combineGroups,'settings'],['View Combine Groups','settings',combineGroups,'settings'],['Grade Setting','settings',gradeSetting,'settings'],
