@@ -75,6 +75,10 @@ tr.ticked td,.picker label.on{background:#fff3c4}
 .marksheet th:last-child{width:18%}
 @media screen and (max-width:600px){.marksheet{padding:2px}.marksheet table{font-size:9px}.marksheet th,.marksheet td{padding:4px 1px;font-size:9px;letter-spacing:0;text-transform:none}}
 @media print{.paper.marksheet{padding:0;margin:0}.marksheet tr{break-inside:avoid}.marksheet table{font-size:11px}.marksheet th,.marksheet td{padding:3px 4px}.partline{margin:6px 0}}
+.banner{background:#e8f1ff;color:#0a3d91;border-left:4px solid #007bff;padding:10px 12px;border-radius:6px;font-weight:600;margin-bottom:10px}.markpick.auto{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.markpick input{width:100%;min-width:0}.bluecard .bluebar{margin:-16px -16px 12px}.bluecard .bluecard{box-shadow:none}.bluecard form .bluebar{margin:0}.center{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0}
+form.noprint.labelled.onecol{grid-template-columns:1fr;max-width:640px;padding:4px 0}.formbtns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}form.labelled>label.check{flex-direction:row;align-items:center}label.check input{width:auto}
+table.lined th,table.lined td{border:1px solid #cbd5e1}.paper.wide{max-width:none}.dsmatrix th,.dsmatrix td{border:1px solid #000!important;text-align:center;font-size:11px;padding:4px;min-width:74px}
+.paper.dmc.simple{border:1px solid #111;outline:none}.paper.dmc.five{font-size:12px;line-height:1.3;break-inside:avoid}@media print{.bluecard .bluebar{background:none;color:#000;padding:4px 0}.paper.wide{padding:8px}.dsmatrix th,.dsmatrix td{font-size:9px;min-width:0;padding:2px}}
 .markpick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}.markpick.two{grid-template-columns:1fr 1fr;gap:40px}
 .markpick label{display:flex;flex-direction:column;gap:4px;font-size:13px;min-width:0}.markpick select{width:100%;min-width:0}
 .bluebar{background:#007bff;color:#fff;padding:12px 14px;border-radius:8px 8px 0 0;font-weight:600;margin-bottom:8px}
@@ -699,7 +703,7 @@ function csv(name, heads, rows){
 const MODULES = {
   students: {title:'Students', fields:[['roll','Admission No*'],['name','Student Name*'],['father','Father Name*'],['cls','Class*'],['section','Section'],['rollNo','Roll No'],['house','House'],
     ['gender','Gender','select',['Male','Female']],['dob','Date of Birth','date'],['bform','B-Form No'],['phone','Guardian Phone','tel'],['address','Address'],['previous','Previous School'],
-    ['admitted','Admission Date','date'],['fee','Monthly Fee','number'],['discount','Monthly Discount','number'],['route','Transport Route'],['feeStatus','Fee Status'],['cnic','CNIC'],['bloodGroup','Blood Group'],['level','Study Level'],['admStatus','Admission Status'],['photo','Photo','photo'],['status','Status','select',['Active','Left','Struck Off','Transferred','Graduated']],['notes','Notes']]},
+    ['admitted','Admission Date','date'],['fee','Monthly Fee','number'],['discount','Monthly Discount','number'],['route','Transport Route'],['feeStatus','Fee Status'],['cnic','CNIC'],['bloodGroup','Blood Group'],['level','Study Level'],['admStatus','Admission Status'],['admClass','Class Admitted In'],['slc','SLC Received'],['freeReason','Free Reason'],['occupation','Father Occupation'],['whatsapp','Parent WhatsApp','tel'],['tribe','Tribe / Cast'],['admFee','Admission Fee','number'],['examFee','Exam Fee','number'],['vacFee','Vacation Fee','number'],['statFee','Stationary Fee','number'],['fineFee','Fine','number'],['photo','Photo','photo'],['status','Status','select',['Active','Left','Struck Off','Transferred','Graduated']],['notes','Notes']]},
   enquiries: {title:'Admissions', fields:[['date','Enquiry Date*','date'],['name','Child Name*'],['father','Father Name*'],['phone','Phone*','tel'],['cls','Class Wanted*'],['test','Test / Interview Result'],['score','Test Score','number'],['documents','Documents','select',['Pending','Complete']],['status','Status','select',['New','Follow-up','Test Passed','Admitted','Rejected']],['notes','Notes']]},
   staff: {title:'Staff', heading:'Employee', labelled:true, show:['name','post','department','phone','salary','status'], fields:[['name','Employee Name*'],['gender','Gender','radio',['Male','Female']],['address','Address'],['regNo','Username / Reg No'],
     ['assignClass','Assign Class','select',() => choicesFor('assignClass', classes())],['department','Department','select',() => choicesFor('department', [...names('departments'), 'Pre-Primary','Primary','Middle','High','Office','Support'])],['post','Position / Role*','select',() => choicesFor('post', [...names('positions'), 'Principal','Vice Principal','Teacher','Accountant','Clerk','Librarian','Driver','Guard','Peon'])],['bloodGroup','Blood Group','select',['','A+','A-','B+','B-','AB+','AB-','O+','O-']],['dob','Date of Birth','date'],['joined','Joining Date','date'],
@@ -848,7 +852,7 @@ function remove(key, item){
   if (confirm('Delete this record?')) drop(key, item.id);
 }
 function admit(q){
-  show('Students', {name:q.name, father:q.father, phone:q.phone, cls:q.cls});
+  show('Add New Student', {name:q.name, father:q.father, phone:q.phone, cls:q.cls});
   alert('Enter the Admission No and fee, then Save. After that, edit the enquiry and set Status to Admitted.');
 }
 function promotion(){
@@ -1018,19 +1022,21 @@ function payslip(x){
 }
 
 // ---------- Student profile and ID card ----------
-function profile(s){
+function profile(s, only = ''){
+  const want = k => !only || only === k;
   refresh = () => {};
   const details = MODULES.students.fields.filter(([f]) => f !== 'photo' && s[f]).map(([f, label]) => [label.replace('*', ''), s[f]]);
   const parts = [el('div', {className:'paper'}, letterhead('Student Profile'), el('div', {className:'info'}, el('div', {style:'flex:1'}), photoBox(s)), table(['Detail','Value'], details))];
-  if (canRead('attendance')){
+  if (only) parts[0] = el('div', {className:'paper'}, letterhead({marks:'Exam / Test Report', fees:'Fee Report', attendance:'Attendance Report'}[only]), p(s.name + ' | s/o ' + (s.father || '-') + ' | Class ' + classOf(s) + ' | Adm No ' + s.roll));
+  if (canRead('attendance') && want('attendance')){
     const a = db.attendance.filter(x => x.roll === s.roll);
     parts.push(card(h3('Attendance'), p(['Present','Absent','Late','Leave','Half Day'].map(v => v + ': ' + a.filter(x => x.status === v).length).join(' | '))));
   }
-  if (canRead('fees')) parts.push(card(h3('Fee Ledger'), table(['Date','Type','Month','Amount'], db.fees.filter(f => f.roll === s.roll).map(f => [f.date, f.kind || 'Tuition', f.month, money(f.amount)]))));
-  if (canRead('marks')) parts.push(card(h3('Marks'), table(['Exam','Subject','Obtained','Total'], db.marks.filter(m => m.roll === s.roll).map(m => [m.exam, m.subject, m.got, m.total]))));
-  if (canRead('discipline')) parts.push(card(h3('Welfare & Discipline'), table(['Date','Type','Details'], db.discipline.filter(x => x.roll === s.roll).map(x => [x.date, x.type, x.detail]))));
+  if (canRead('fees') && want('fees')) parts.push(card(h3('Fee Ledger'), table(['Date','Type','Month','Amount'], db.fees.filter(f => f.roll === s.roll).map(f => [f.date, f.kind || 'Tuition', f.month, money(f.amount)]))));
+  if (canRead('marks') && want('marks')) parts.push(card(h3('Marks'), table(['Exam','Subject','Obtained','Total'], db.marks.filter(m => m.roll === s.roll).map(m => [m.exam, m.subject, m.got, m.total]))));
+  if (canRead('discipline') && !only) parts.push(card(h3('Welfare & Discipline'), table(['Date','Type','Details'], db.discipline.filter(x => x.roll === s.roll).map(x => [x.date, x.type, x.detail]))));
   const showCard = () => subScreen(() => $('main').replaceChildren(el('div', {className:'idgrid'}, idPair(s, false, designer(() => 'id', () => {}))), printButton(), button('Back', () => history.back(), 'gray noprint')));
-  $('main').replaceChildren(...parts, printButton(), button('ID Card', showCard, 'noprint'), button('Back', () => history.back(), 'gray noprint'));
+  $('main').replaceChildren(...parts, printButton(), ...(only ? [] : [button('ID Card', showCard, 'noprint')]), button('Back', () => history.back(), 'gray noprint'));
 }
 
 // ---------- Fees ----------
@@ -1330,9 +1336,10 @@ function daily(key){
 }
 
 // ---------- Exams ----------
-const grade = pct => {
-  const custom = setup('grades').sort((a, b) => num(b.min) - num(a.min));
-  if (custom.length) return custom.find(g => pct >= num(g.min))?.name || 'F';
+const grade = (pct, exam = '') => {
+  const mine = setup('grades').filter(g => (g.exam || '') === exam);
+  const custom = (mine.length ? mine : setup('grades').filter(g => !g.exam)).sort((a, b) => num(b.min) - num(a.min));
+  if (custom.length) return custom.find(g => pct >= num(g.min))?.name || (pct >= num(school().passMark) ? defaultGrade(pct) : 'F');
   return defaultGrade(pct);
 };
 const defaultGrade = pct => pct >= 80 ? 'A+' : pct >= 70 ? 'A' : pct >= 60 ? 'B' : pct >= 50 ? 'C' : pct >= num(school().passMark) ? 'D' : 'F';
@@ -1616,49 +1623,6 @@ function dmc(exams = examNames(), title = 'DMC'){
         el('div', {className:'footnote', textContent:'Errors and omissions excepted. Any cutting or overwriting makes this certificate invalid.'})));
     });
   }, title, draw => { redraw = draw; return design.bar; });
-}
-
-function slips(){
-  const exams = [...new Set(db.datesheet.map(d => d.exam))].sort();
-  return classPicker(exams, (cls, exam, members) => {
-    const papers = db.datesheet.filter(d => d.exam === exam && d.cls.trim().toLowerCase() === cls.toLowerCase()).sort((a, b) => a.date.localeCompare(b.date));
-    if (!papers.length) return [];
-    return members.map(s => el('div', {className:'paper dmc'}, letterhead('ROLL NUMBER SLIP - ' + exam),
-      p('Name: ' + s.name + ' | Father: ' + s.father), p('Class: ' + cls + ' | Roll No: ' + (s.rollNo || '-') + ' | Admission No: ' + s.roll),
-      table(['Date','Subject','Time','Room'], papers.map(d => [d.date, d.subject, d.time || '-', d.room || '-'])),
-      p('Bring this slip to every paper.'), p('Exam Controller: ________   Principal: ________')));
-  }, 'Roll Number Slips');
-}
-
-function awardList(){
-  const byNumber = (a, b) => String(a).localeCompare(String(b), undefined, {numeric:true});
-  const unique = a => [...new Set(a.filter(Boolean))];
-  const cls = el('select', {onchange:() => { fillSections(); draw(); }}, ...options(unique(active().map(s => s.cls)).sort(byNumber), 'Select Class'));
-  const section = el('select', {onchange:() => draw()});
-  const fillSections = () => section.replaceChildren(...options(unique(active().filter(s => s.cls === cls.value).map(s => s.section)).sort(), 'Select Section'));
-  const TYPES = {'Part A, B, C':['Part A','Part B','Part C'], 'Part A, B':['Part A','Part B'], 'Marks only':[]};
-  const type = el('select', {onchange:() => draw()}, ...options(Object.keys(TYPES), 'Select Type'));
-  const out = el('div');
-  function draw(){
-    if (!cls.value || !type.value) return out.replaceChildren(el('p', {className:'noprint', textContent:'Select class and type to make the sheet.'}));
-    const members = active().filter(s => s.cls === cls.value && (!section.value || s.section === section.value))
-      .sort((a, b) => byNumber(a.rollNo || a.roll, b.rollNo || b.roll));
-    if (!members.length) return out.replaceChildren(p('No students in this class and section.'));
-    const parts = TYPES[type.value];
-    const heads = ['S.NO', 'Roll/ID', 'Adm No', 'Name', 'F_Name', ...parts, parts.length ? 'Total Marks' : 'Marks', 'Signature'];
-    const blank = name => el('span', {className:'blankline', textContent:name + ':___________'});
-    out.replaceChildren(el('div', {className:'paper marksheet'},
-      el('h3', {textContent:'Empty Marks Sheet/Award List of ' + [cls.value, section.value].filter(Boolean).join(' ')}),
-      el('div', {className:'partline'}, ...parts.map(x => blank(x + ' Marks')), ...(parts.length ? [el('span', {textContent:'='})] : []), blank('Total Marks')),
-      el('div', {className:'partline'}, blank('Subject'), blank('Exam')),
-      el('table', {}, el('thead', {}, el('tr', {}, ...heads.map(h => el('th', {textContent:h})))),
-        el('tbody', {}, ...members.map((s, n) => el('tr', {}, ...[n + 1, s.rollNo || '', s.roll, s.name, s.father || '', ...parts.map(() => ''), '', ''].map(v => el('td', {textContent:v}))))))));
-  }
-  fillSections();
-  draw();
-  const field = (title, control) => el('label', {}, el('b', {textContent:title}), control);
-  return [h2('Empty Marks Sheet'), el('div', {className:'markpick noprint'}, field('Class Selection', cls), field('Section Selection', section), field('Type Selection', type)),
-    printButton(), out];
 }
 
 function idCards(staff){
@@ -2135,7 +2099,7 @@ function generate(list, month, kind, amountOf){
   });
   alert(made + ' fee(s) generated. Students already charged were skipped.');
 }
-const feeKinds = () => [...new Set(['Tuition','Arrears','Admission','Annual','Examination','Transport','Fine','Other', ...names('feecats')])];
+const feeKinds = () => [...new Set(['Tuition','Arrears','Admission','Annual','Examination','Vacation','Stationery','Transport','Fine','Other', ...names('feecats')])];
 function generatePage(single){
   const cls = el('select', {}, ...options(['All classes', ...classes()]));
   const who = tickList();
@@ -2188,11 +2152,6 @@ const classFilter = () => el('select', {className:'noprint'}, ...options(['All c
 const inClass = (s, v) => v === 'All classes' || classOf(s) === v;
 const monthInput = () => el('input', {type:'month', className:'noprint', value:today().slice(0, 7)});
 
-function studentLists(){
-  const c = classFilter();
-  return report2('Students Detail List', ['Adm No','Name','Father','Class','Gender','DOB','Phone','Address'],
-    () => active().filter(s => inClass(s, c.value)).map(s => [s.roll, s.name, s.father, classOf(s), s.gender || '', s.dob || '', s.phone || '', s.address || '']), [c]);
-}
 const perClass = () => report2('No. of Students per Class', ['Class','Boys','Girls','Total'], () => classes().map(c => {
   const l = active().filter(s => classOf(s) === c);
   return [c, l.filter(s => s.gender === 'Male').length, l.filter(s => s.gender === 'Female').length, l.length];
@@ -2232,8 +2191,9 @@ function studentReports(){
     el('input', {type:'checkbox', checked:!report.hidden.has(name), onchange:e => { e.target.checked ? report.hidden.delete(name) : report.hidden.add(name); draw(); }}), ' ' + name)));
   const actions = s => {
     const menu = el('div', {className:'actmenu', hidden:true},
-      button('Profile', () => subScreen(() => profile(db.students.find(x => x.id === s.id) || s))),
-      ...(write ? [button('Edit', () => { editStudent = s.id; show('Students Management'); })] : []),
+      ...[['Exam/Test Reports','marks'], ['Fee Reports','fees'], ['Attendance Reports','attendance'], ['All In One','']].filter(([, k]) => !k || canRead(k))
+        .map(([t, k]) => button(t, () => subScreen(() => profile(db.students.find(x => x.id === s.id) || s, k)))),
+      ...(write ? [button('Edit', () => editInForm(s))] : []),
       ...(fees && s.phone ? [el('div', {}, sendLink(s, 'Assalam o Alaikum, this is ' + school().name + ' about your child ' + s.name + ' (' + classOf(s) + ').', 'Report'))] : []),
       ...(s.phone ? [el('a', {className:'btn', textContent:'Call', href:'tel:' + String(s.phone).replace(/[^\d+]/g, '')})] : []));
     return el('div', {className:'noprint'}, button('Action \u25BE', () => menu.hidden = !menu.hidden), menu);
@@ -2285,20 +2245,6 @@ function studentReports(){
       el('div', {className:'exports'}, button('Copy', copy, 'gray'), button('CSV', () => { const [h, ...r] = sheet(); csv('student-report', h, r); }, 'gray'), button('Excel', excel, 'gray'),
         button('PDF', () => print(), 'gray'), button('Print', () => print(), 'gray'), button('Column visibility \u25BE', () => columnBox.hidden = !columnBox.hidden, 'gray')), columnBox),
       h3('Student Reports'), list, foot)];
-}
-function struckOff(){
-  const who = tickList();
-  who.set(studentItems(active()));
-  const strike = () => {
-    const chosen = who.chosen();
-    if (!chosen.length) return alert('Tick a student first.');
-    if (!confirm('Strike off ' + chosen.length + ' student(s)? ' + chosen.slice(0, 8).map(s => s.name).join(', ') + (chosen.length > 8 ? ' ...' : ''))) return;
-    chosen.forEach(s => put('students', {...s, status:'Struck Off', leftOn:today()})); show('Struck Off Students');
-  };
-  const list = db.students.filter(s => ['Struck Off','Left','Transferred'].includes(s.status));
-  return [h2('Struck Off Students'), card(...(canWrite('students') ? [who, button('Strike Off', strike, 'red')] : [])),
-    card(table(['Adm No','Name','Class','Status','Date',''], list.map(s => [s.roll, s.name, classOf(s), s.status, s.leftOn || '',
-      canWrite('students') ? button('Readmit', () => { put('students', {...s, status:'Active'}); show('Struck Off Students'); }) : ''])))];
 }
 function deleteStudent(){
   const who = studentSelect(db.students, () => draw());
@@ -2356,11 +2302,9 @@ function deleteAllStudents(){
     el('label', {}, also, ' Also delete their fee, marks and attendance records (recommended when you import a new list)'),
     p('A backup file is downloaded automatically before deleting.'), remove, status)];
 }
-const promotionPage = () => [h2('Students Promotion'), promotion()];
-const addStudent = () => register('students').slice(0, 2);
 
 // ================= Examination =================
-const examMembers = exam => { const c = setup('combined').find(x => x.name === exam); return c ? c.members.split(',').map(x => x.trim()).filter(Boolean) : [exam]; };
+const examMembers = exam => { const c = setup('combined').find(x => x.name === exam); return c ? c.members.split(c.members.includes('|') ? '|' : ',').map(x => x.trim()).filter(Boolean) : [exam]; };
 function examMarks(roll, exam){
   const list = db.marks.filter(m => m.roll === roll && examMembers(exam).includes(m.exam));
   if (!setup('combined').some(x => x.name === exam)) return list;
@@ -2369,53 +2313,6 @@ function examMarks(roll, exam){
     return {roll, exam, subject, got:sum(l, 'got'), total:sum(l, 'total'), absent:l.every(isAbsent)};
   });
 }
-function classResult(title, filterList){
-  const cls = el('select', {className:'noprint'}, ...options(title === 'Class Wise Report' ? [...new Set(active().map(s => s.cls))].sort() : classes(), 'Select class'));
-  const exam = el('select', {className:'noprint'}, ...options(examNames(), 'Select exam'));
-  const rows = () => {
-    let list;
-    if (title === 'Class Wise Report'){
-      list = [...new Set(active().filter(s => s.cls === cls.value).map(classOf))].flatMap(c => results(c, exam.value)).sort((a, b) => b.pct - a.pct);
-      list.forEach(r => r.position = 1 + list.filter(o => o.pct > r.pct).length);
-    } else list = results(cls.value, exam.value);
-    return filterList(list).map(r => [r.position, r.s.roll, r.s.name, classOf(r.s), r.got, r.total, r.pct.toFixed(1) + '%', r.passed ? grade(r.pct) : 'F', r.passed ? 'Pass' : 'Fail']);
-  };
-  return report2(title, ['Position','Adm No','Name','Class','Obtained','Total','Percent','Grade','Result'], rows, [cls, exam]);
-}
-function topTen(){
-  const exam = el('select', {className:'noprint'}, ...options(examNames(), 'Select exam'));
-  return report2('Overall Top Ten List', ['Rank','Name','Class','Obtained','Total','Percent'], () =>
-    classes().flatMap(c => results(c, exam.value)).filter(r => r.passed).sort((a, b) => b.pct - a.pct).slice(0, 10).map((r, i) => [i + 1, r.s.name, classOf(r.s), r.got, r.total, r.pct.toFixed(1) + '%']), [exam]);
-}
-function datesheetPrint(){
-  const exam = el('select', {className:'noprint'}, ...options([...new Set(db.datesheet.map(d => d.exam))], 'Select exam'));
-  return report2('Date Sheet', ['Date','Class','Subject','Time','Room'], () => db.datesheet.filter(d => d.exam === exam.value)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.cls.localeCompare(b.cls)).map(d => [d.date, d.cls, d.subject, d.time || '-', d.room || '-']), [exam]);
-}
-function filledSheet(){
-  const cls = el('select', {className:'noprint', onchange:() => draw()}, ...options(classes(), 'Select class'));
-  const exam = el('select', {className:'noprint', onchange:() => draw()}, ...options(examNames(), 'Select exam'));
-  const out = el('div');
-  function draw(){
-    const list = results(cls.value, exam.value), subs = [...new Set(list.flatMap(r => r.m.map(m => m.subject)))].sort();
-    out.replaceChildren(letterhead('Marks Sheet - ' + exam.value + ' - Class ' + cls.value), table(['Adm No','Name', ...subs, 'Total','%'], list.map(r =>
-      [r.s.roll, r.s.name, ...subs.map(n => { const m = r.m.find(x => x.subject === n); return m ? (isAbsent(m) ? 'A' : m.got) : '-'; }), r.got + '/' + r.total, r.pct.toFixed(1)])));
-  }
-  refresh = draw; draw();
-  return [h2('Filled Marks Sheet'), card(cls, exam, printButton(), out)];
-}
-function deleteExam(){
-  const exam = el('select', {onchange:() => draw()}, ...options([...new Set(db.marks.map(m => m.exam))].sort(), 'Select exam'));
-  const cls = el('select', {onchange:() => draw()}, ...options(classes(), 'Select class'));
-  const info2 = el('p');
-  const found = () => db.marks.filter(m => m.exam === exam.value && student(m.roll) && classOf(student(m.roll)) === cls.value);
-  function draw(){ info2.textContent = found().length + ' mark record(s) selected.'; }
-  const go = () => { const l = found(); if (l.length && confirm('Permanently delete ' + l.length + ' record(s)?')){ l.forEach(m => drop('marks', m.id)); } };
-  refresh = draw; draw();
-  return [h2('Delete Exam Entry'), card(exam, cls, info2, button('Delete', go, 'red'))];
-}
-const combineDmc = () => dmc(setup('combined').map(x => x.name), 'Combined DMC');
-
 // ================= Fee corner and accounts =================
 function classDiary(){
   const c = el('select', {className:'noprint'}, ...options(classes(), 'Select class'));
@@ -3183,6 +3080,683 @@ function celebrationsPage(){
 }
 
 // ================= Menu: [name, data needed, view, needs write] =================
+// ================= Screens like the old software =================
+const byNum = (a, b) => String(a).localeCompare(String(b), undefined, {numeric:true});
+const uniq = a => [...new Set(a.map(x => String(x || '').trim()).filter(Boolean))];
+const classNames = () => uniq([...active().map(s => s.cls), ...names('classes')]).sort(byNum);
+const sectionNames = cls => uniq([...active().filter(s => !cls || s.cls === cls).map(s => s.section), ...names('sections')]).sort(byNum);
+const examList = () => uniq([...names('examgroups'), ...examNames(), ...db.datesheet.map(d => d.exam)]);
+const pick = (first, values, onchange = () => {}) => el('select', {onchange}, ...options(values, first));
+const field = (title, control) => el('label', {}, el('b', {textContent:title}), control);
+const picks = (...k) => el('div', {className:'markpick auto noprint'}, ...k);
+const blue = (title, ...body) => el('div', {className:'card bluecard'}, el('div', {className:'bluebar', textContent:title}), ...body);
+const dmy = v => /^\d{4}-\d{2}-\d{2}/.test(v || '') ? v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(0, 4) : (v || '');
+const duesOf = s => { const b = balance(s, today().slice(0, 7)); return b.current + b.arrears; };
+// class + section drop-downs that stay in step
+function classSection(onchange){
+  const cls = pick('Select Class', classNames(), () => { fill(); onchange(); });
+  const sec = el('select', {onchange});
+  const fill = () => sec.replaceChildren(...options(sectionNames(cls.value), 'Select Section'));
+  fill();
+  const has = s => s.cls === cls.value && (!sec.value || s.section === sec.value);
+  return {cls, sec, has, members:() => active().filter(has).sort((a, b) => byNum(a.rollNo || a.roll, b.rollNo || b.roll)),
+    label:() => [cls.value, sec.value].filter(Boolean).join(' ')};
+}
+const actionMenu = (...items) => {
+  const menu = el('div', {className:'actmenu', hidden:true}, ...items);
+  return el('div', {className:'noprint'}, button('Action \u25BE', () => menu.hidden = !menu.hidden), menu);
+};
+// a table with show-entries, search, sorting, columns, copy and export
+function grid(name, cols, data, {actions, size:first = 10, empty = 'No data available in table'} = {}){
+  const state = {size:first, sort:-1, dir:1, hidden:new Set()};
+  let page = 1, found = [];
+  const size = el('select', {onchange:() => { state.size = Number(size.value); page = 1; draw(); }},
+    ...[10, 25, 50, 100, 0].map(v => el('option', {value:v, textContent:v || 'All'})));
+  size.value = state.size;
+  const search = el('input', {type:'search', placeholder:'Search...', oninput:() => { page = 1; draw(); }});
+  const list = el('div'), foot = el('div', {className:'noprint'});
+  const chosen = () => { const on = [...list.querySelectorAll('tbody tr')].map((r, i) => r.classList.contains('ticked') ? found[i] : null).filter(Boolean); return on.length ? on : found; };
+  const sheet = () => { const c = cols.filter(x => !state.hidden.has(x[0])); return [c.map(x => x[0]), ...chosen().map((item, i) => c.map(x => x[1](item, i)))]; };
+  const safe = v => typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v;
+  const copy = () => {
+    const rows = sheet(), text = rows.map(r => r.map(v => String(safe(v)).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => alert((rows.length - 1) + ' row(s) copied.'), () => alert('Could not copy on this phone. Use Excel instead.'));
+  };
+  const excel = async () => {
+    try {
+      await loadExcelReader();
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(sheet().map(r => r.map(safe))), 'Sheet1');
+      XLSX.writeFile(book, name.replace(/[^\w]+/g, '-') + '.xlsx');
+    } catch (e) { alert(e.message); }
+  };
+  const colbox = el('div', {className:'colbox noprint', hidden:true}, ...cols.map(([c]) => el('label', {},
+    el('input', {type:'checkbox', checked:true, onchange:e => { e.target.checked ? state.hidden.delete(c) : state.hidden.add(c); draw(); }}), ' ' + c)));
+  function draw(){
+    const q = search.value.trim().toLowerCase();
+    found = data().filter(item => !q || cols.map(c => c[1](item, 0)).join(' ').toLowerCase().includes(q));
+    if (state.sort >= 0) found.sort((a, b) => state.dir * byNum(cols[state.sort][1](a, 0), cols[state.sort][1](b, 0)));
+    const per = state.size || Math.max(1, found.length), pages = Math.max(1, Math.ceil(found.length / per));
+    page = Math.min(page, pages);
+    const t = table([...cols.map(c => c[0]), ...(actions ? ['Action'] : [])], found.map((item, i) => [...cols.map(c => c[1](item, i)), ...(actions ? [actions(item)] : [])]));
+    t.classList.add('lined');
+    t.querySelectorAll('thead th').forEach((th, i) => {
+      if (!cols[i]) return th.classList.add('noprint');
+      th.classList.add('sortable');
+      if (state.hidden.has(cols[i][0])) th.classList.add('colhide');
+      th.onclick = () => { state.dir = state.sort === i ? -state.dir : 1; state.sort = i; page = 1; draw(); };
+      if (state.sort === i) th.dataset.arrow = state.dir > 0 ? '\u25B2' : '\u25BC';
+    });
+    const rows = [...t.querySelectorAll('tbody tr')];
+    rows.forEach(tr => {
+      cols.forEach((c, i) => { if (state.hidden.has(c[0])) tr.cells[i].classList.add('colhide'); });
+      if (actions) tr.cells[tr.cells.length - 1].classList.add('noprint');
+    });
+    list.replaceChildren(t, ...(found.length ? [] : [p(empty)]));
+    const turn = n => {
+      page = Math.max(1, Math.min(pages, n));
+      rows.forEach((tr, i) => tr.classList.toggle('offpage', i < (page - 1) * per || i >= page * per));
+      const from = (page - 1) * per, nums = [...new Set([1, page - 1, page, page + 1, pages])].filter(x => x >= 1 && x <= pages);
+      foot.replaceChildren(p('Showing ' + (found.length ? from + 1 : 0) + ' to ' + Math.min(found.length, from + per) + ' of ' + found.length + ' entries'),
+        el('div', {className:'pager'}, button('Previous', () => turn(page - 1), 'gray'), ...nums.map(n => button(String(n), () => turn(n), n === page ? '' : 'gray')), button('Next', () => turn(page + 1), 'gray')));
+    };
+    turn(page);
+  }
+  const node = el('div', {}, el('div', {className:'noprint'}, el('label', {className:'entries'}, 'Show ', size, ' entries'), search,
+    el('div', {className:'exports'}, button('Copy', copy, 'gray'), button('CSV', () => { const [h, ...r] = sheet(); csv(name, h, r); }, 'gray'), button('Excel', excel, 'gray'),
+      button('PDF', () => print(), 'gray'), button('Print', () => print(), 'gray'), button('Column visibility \u25BE', () => colbox.hidden = !colbox.hidden, 'gray')), colbox), list, foot);
+  node.draw = draw;
+  draw();
+  return node;
+}
+
+// ---------- Student form ----------
+const lastAdm = () => db.students.map(s => String(s.roll)).filter(x => /^\d+$/.test(x)).sort(byNum).pop() || '';
+const EXTRA_FEES = [['admFee','Admission Fee','Admission'],['examFee','Exam Fee','Examination'],['vacFee','Vacation Fee','Vacation'],['statFee','Stationary Fee','Stationery'],['fineFee','Fine','Fine']];
+function studentForm(prefill){
+  const old = prefill?.editId ? db.students.find(s => s.id === prefill.editId) : null;
+  const inputs = {};
+  const text = (key, title, type = 'text') => { const i = el('input', {type, placeholder:title.replace(' *', ''), required:title.endsWith('*'), ...(type === 'number' ? {min:0, step:'any'} : {})}); inputs[key] = i; return el('label', {}, title, i); };
+  const select = (key, title, values, first) => {
+    const list = uniq([...values, old?.[key]]);
+    const i = el('select', {required:title.endsWith('*')}, ...options(list, first)); inputs[key] = i; return el('label', {}, title, i);
+  };
+  // type a value or choose from the list
+  const free = (key, title, values) => { const node = text(key, title), id = 'dl-sf-' + key; inputs[key].setAttribute('list', id); node.append(el('datalist', {id}, ...options(uniq(values)))); return node; };
+  const radio = (key, title, values) => { inputs[key] = radios('sf-' + key, values); inputs[key].value = values[0]; return el('div', {className:'radiorow'}, el('b', {textContent:title}), inputs[key]); };
+  const photo = el('input', {type:'hidden'}); inputs.photo = photo;
+  const welcome = el('input', {type:'checkbox'});
+  const banner = el('div', {className:'banner', textContent:old ? 'Updating: ' + old.name + ' (Admission No ' + old.roll + ')' : lastAdm() ? 'The highest Admission No so far is: ' + lastAdm() : 'No students added yet.'});
+  const form = el('form', {className:'noprint labelled onecol'},
+    text('name', 'Student Name *'), radio('gender', 'Gender', ['Male','Female']), text('address', 'Address'), text('bform', 'Student Form-B'), text('roll', 'Admission No *'),
+    select('admClass', 'Class in which Admitted', classNames(), 'Select Admission Class'),
+    free('cls', 'Class in which Studied *', classNames()), free('section', 'Section in which Studied', sectionNames()),
+    free('level', 'Level of Study', ['Pre-Primary','Primary','Middle','High', ...db.students.map(s => s.level)]),
+    free('admStatus', 'Admitted Through', ['Fresh','Through SLC', ...db.students.map(s => s.admStatus)]),
+    free('route', 'Assign Vehicle', db.transport.map(t => t.route)),
+    radio('slc', 'SLC Received', ['Yes','No']),
+    select('feeStatus', 'Fee Status', ['Full Fee','Half Fee','Concession','Free']),
+    free('freeReason', 'If Free (Reason)', ['Orphan','Staff Child','Needy','Merit','Sibling','Hafiz-e-Quran']),
+    select('bloodGroup', 'Blood Group', ['A+','A-','B+','B-','AB+','AB-','O+','O-'], 'Select Blood Group'),
+    text('dob', 'Date of Birth', 'date'), text('admitted', 'Date of Admission', 'date'),
+    text('father', 'Father/Guardian Name *'), text('occupation', 'Father/Guardian Occupation'), text('cnic', 'Father/Guardian CNIC'),
+    text('phone', 'Father/Guardian Cell', 'tel'), text('whatsapp', 'Father/Guardian WhatsApp', 'tel'), text('tribe', 'Tribe/Cast'),
+    ...(old || !canWrite('charges') ? [] : [text('arrears', 'Arrears', 'number')]),
+    photoPicker(photo),
+    text('fee', 'Monthly Fee', 'number'), text('discount', 'Monthly Discount', 'number'),
+    ...EXTRA_FEES.map(([k, t]) => text(k, t, 'number')),
+    el('label', {className:'check'}, welcome, ' Also send welcome message to the student\u2019s parent'));
+  const done = el('div');
+  const set = (k, v) => {
+    const i = inputs[k];
+    if (i.tagName === 'SELECT' && v && ![...i.options].some(o => o.value === v)) i.append(el('option', {value:v, textContent:v}));
+    i.value = v ?? '';
+  };
+  const blank = () => { Object.keys(inputs).forEach(k => set(k, '')); inputs.gender.value = 'Male'; inputs.slc.value = 'Yes'; inputs.feeStatus.value = 'Full Fee'; set('admitted', today()); photo.dispatchEvent(new Event('preview')); welcome.checked = false; };
+  blank();
+  if (!old && prefill) Object.entries(prefill).forEach(([k, v]) => { if (inputs[k]) set(k, v); });
+  if (old){ Object.keys(inputs).forEach(k => { if (old[k] !== undefined) set(k, old[k]); }); photo.dispatchEvent(new Event('preview')); }
+  function save(generateFee){
+    if (!form.reportValidity()) return;
+    const item = {};
+    Object.entries(inputs).forEach(([k, i]) => item[k] = String(i.value).trim());
+    const {arrears = '', ...data} = item;
+    if (!data.name || !data.roll || !data.cls || !data.father) return alert('Fill Student Name, Admission No, Class and Father Name.');
+    if (db.students.some(s => s.id !== old?.id && s.roll === data.roll)) return alert('This Admission No already exists.');
+    if (old && old.roll !== data.roll && used(old.roll)) return alert('Admission No cannot change because this student has records.');
+    const saved = {...old, ...data, id:old?.id || newId('students'), status:old?.status || 'Active'};
+    put('students', saved);
+    const month = today().slice(0, 7), charge = (kind, amount) => {
+      if (num(amount) > 0 && !db.charges.some(c => c.roll === saved.roll && c.month === month && c.kind === kind))
+        put('charges', {id:encodeURIComponent(month + '_' + kind + '_' + saved.roll), roll:saved.roll, month, kind, amount:String(num(amount)), date:today()});
+    };
+    if (canWrite('charges')){
+      charge('Arrears', arrears);
+      if (generateFee){ charge('Tuition', num(saved.fee) - num(saved.discount)); EXTRA_FEES.forEach(([k,, kind]) => charge(kind, saved[k])); }
+    }
+    const number = saved.whatsapp || saved.phone;
+    done.replaceChildren(card(h3((old ? 'Updated: ' : 'Added: ') + saved.name + ' (' + saved.roll + ')' + (generateFee ? ' and fee generated' : '')),
+      ...(welcome.checked ? [number && canRead('messages') ? sendLink({...saved, phone:number}, 'Assalam o Alaikum. Welcome to ' + school().name + '. ' + saved.name + ' is admitted in class ' + classOf(saved) + ', Admission No ' + saved.roll + '.', 'Welcome') : p('No phone number, so no welcome message.')] : [])));
+    done.scrollIntoView?.({block:'center'});
+    if (!old){ blank(); banner.textContent = 'Your last entered Admission No is: ' + saved.roll; }
+  }
+  form.onsubmit = e => { e.preventDefault(); save(false); };
+  form.append(el('div', {className:'formbtns'}, button(old ? 'Update Student' : 'Add Student', () => save(false)),
+    ...(canWrite('charges') ? [el('span', {textContent:'OR'}), button((old ? 'Update' : 'Add') + ' Student & Generate Fee', () => save(true))] : [])));
+  return [h2('Student Form'), blue(old ? 'Update Student' : 'Add New Student', banner, form), done];
+}
+const editInForm = s => show('Add New Student', {editId:s.id});
+const openProfile = s => subScreen(() => profile(db.students.find(x => x.id === s.id) || s));
+const studentActions = s => actionMenu(button('Profile', () => openProfile(s)),
+  ...(canWrite('students') ? [button('Edit', () => editInForm(s)), button('Delete', () => remove('students', s), 'red')] : []),
+  ...(s.phone ? [el('a', {className:'btn gray', textContent:'Call', href:'tel:' + String(s.phone).replace(/[^\d+]/g, '')})] : []));
+
+// ---------- Students Management, Detail Lists, Strength, Struck Off, Promotion ----------
+function studentManage(){
+  const g = grid('students', [['S.No', (s, i) => i + 1], ['Roll No/ID', s => s.rollNo || ''], ['Adm No', s => s.roll], ['Name', s => s.name || ''], ['Class', classOf],
+    ...(canRead('fees') ? [['Arrears', duesOf]] : []), ['Father Name', s => s.father || '']],
+    () => active().sort((a, b) => byNum(a.rollNo || a.roll, b.rollNo || b.roll)), {actions:studentActions});
+  refresh = g.draw;
+  return [h2('Students Management'), blue('Current Students Data', ...(canWrite('students') ? [el('div', {className:'noprint'}, button('+ Add New Student', () => show('Add New Student')))] : []), g)];
+}
+function studentDetails(){
+  const f = {};
+  let g;
+  const filter = (key, title, values, get) => { f[key] = {sel:pick('Select ' + title, uniq(values).sort(byNum), () => g.draw()), get}; return field(title + 'wise', f[key].sel); };
+  const bar = picks(
+    filter('cls', 'Class', classNames(), s => s.cls), filter('sec', 'Section', sectionNames(), s => s.section), filter('gender', 'Gender', ['Male','Female'], s => s.gender),
+    filter('level', 'Study Level', active().map(s => s.level), s => s.level), filter('fee', 'Fee Status', active().map(s => s.feeStatus), s => s.feeStatus),
+    filter('route', 'Vehicle', active().map(s => s.route), s => s.route));
+  g = grid('students-detail', [['S.No', (s, i) => i + 1], ['Roll No/ID', s => s.rollNo || ''], ['Adm No', s => s.roll], ['Name', s => s.name || ''], ['F_Name', s => s.father || ''],
+    ['Class', s => s.cls || ''], ['Section', s => s.section || ''], ['Cell No', s => s.phone || ''], ['Gender', s => s.gender || ''], ['Address', s => s.address || ''],
+    ['Form-B', s => s.bform || ''], ['DOB', s => dmy(s.dob)], ['Fee Status', s => s.feeStatus || ''], ['CNIC', s => s.cnic || ''], ['B Group', s => s.bloodGroup || ''],
+    ['Study Level', s => s.level || ''], ['Adm Status', s => s.admStatus || ''], ['Date of Admission', s => dmy(s.admitted)]],
+    () => active().filter(s => Object.values(f).every(x => !x.sel.value || String(x.get(s) || '').trim() === x.sel.value)).sort((a, b) => byNum(a.rollNo || a.roll, b.rollNo || b.roll)));
+  refresh = g.draw;
+  return [h2('Students Detail/Lists'), bar, blue('Current Students Data', g)];
+}
+function studentStrength(){
+  const years = uniq(db.students.map(s => String(s.admitted || '').slice(0, 4))).filter(y => /^\d{4}$/.test(y)).sort();
+  const year = pick('Select Year', ['All','Current Strength', ...years], () => draw());
+  const out = el('div');
+  function draw(){
+    if (!year.value) return out.replaceChildren();
+    const list = year.value === 'Current Strength' ? active() : year.value === 'All' ? db.students : db.students.filter(s => String(s.admitted || '').startsWith(year.value));
+    const count = l => [l.filter(s => s.gender === 'Male').length, l.filter(s => s.gender === 'Female').length, l.length];
+    const rows = uniq(list.map(s => s.cls)).sort(byNum).map(c => [c, ...count(list.filter(s => s.cls === c))]);
+    rows.push(['Total', ...count(list)]);
+    const title = year.value === 'All' ? 'All students (including those who left)' : year.value === 'Current Strength' ? 'Current Strength' : 'Students admitted in ' + year.value;
+    const t = table(['Class','Boys','Girls','Total'], rows);
+    t.querySelector('tbody').lastChild.className = 'totalrow';
+    t.dataset.ticks = '1'; t.classList.add('lined');
+    out.replaceChildren(blue(title, t, printButton(), button('Excel (CSV)', () => csv('strength', ['Class','Boys','Girls','Total'], rows), 'noprint')));
+  }
+  year.value = 'Current Strength';
+  refresh = draw; draw();
+  return [h2('Students Strength'), picks(field('Select Year', year)), out];
+}
+function struckOff(){
+  const write = canWrite('students');
+  const gone = () => db.students.filter(s => ['Struck Off','Left','Transferred'].includes(s.status)).sort((a, b) => String(a.leftOn || '').localeCompare(String(b.leftOn || '')));
+  const g = grid('struck-off', [['S.No', (s, i) => i + 1], ['Roll No/ID', s => s.rollNo || ''], ['Adm No', s => s.roll], ['Name', s => s.name || ''], ['F_Name', s => s.father || ''],
+    ['Class', s => s.cls || ''], ['Section', s => s.section || ''], ['Status', s => s.status], ['Date of Leaving', s => dmy(s.leftOn)], ...(canRead('fees') ? [['Arrears', duesOf]] : []),
+    ['Cell No', s => s.phone || ''], ['Gender', s => s.gender || ''], ['Address', s => s.address || ''], ['DOB', s => dmy(s.dob)]], gone,
+    {actions:s => actionMenu(button('Profile', () => openProfile(s)), ...(write ? [button('Readmit', () => { if (confirm('Readmit ' + s.name + '?')){ put('students', {...s, status:'Active', leftOn:''}); } })] : []))});
+  const who = tickList();
+  who.set(studentItems(active()));
+  const strike = () => {
+    const chosen = who.chosen();
+    if (!chosen.length) return alert('Tick a student first.');
+    if (!confirm('Strike off ' + chosen.length + ' student(s)? ' + chosen.slice(0, 8).map(s => s.name).join(', ') + (chosen.length > 8 ? ' ...' : ''))) return;
+    chosen.forEach(s => put('students', {...s, status:'Struck Off', leftOn:today()})); who.clear();
+  };
+  refresh = () => { g.draw(); who.set(studentItems(active())); };
+  return [h2('Struck Off Students Management'), blue('Struck Off Students Data', g),
+    ...(write ? [el('details', {className:'card noprint'}, el('summary', {textContent:'Strike off a student'}), who, button('Strike Off', strike, 'red'))] : [])];
+}
+function promotionPage(){
+  const from = classSection(() => draw());
+  const toCls = pick('Select Class', uniq([...classNames(), 'Graduated']));
+  const toSec = pick('Select Section', sectionNames());
+  const newCls = el('input', {placeholder:'Or type a new class'});
+  const all = el('input', {type:'checkbox', onchange:() => { list().forEach(s => all.checked ? chosen.add(s.id) : chosen.delete(s.id)); draw(); }});
+  const chosen = new Set(), out = el('div');
+  const list = () => from.cls.value ? from.members() : [];
+  let shownFor = '';
+  function draw(){
+    const members = list(), key = from.label();
+    if (key !== shownFor){ shownFor = key; chosen.clear(); members.forEach(s => chosen.add(s.id)); }
+    all.checked = members.length > 0 && members.every(s => chosen.has(s.id));
+    const t = table(['Select','Roll No/ID','Adm No','Name','F_Name','Class','Section','Cell No'], members.map(s => [
+      el('input', {type:'checkbox', className:'tick', checked:chosen.has(s.id), onchange:e => { e.target.checked ? chosen.add(s.id) : chosen.delete(s.id); draw(); }}),
+      s.rollNo || '', s.roll, s.name, s.father || '', s.cls, s.section || '', s.phone || '']));
+    t.dataset.ticks = '1';
+    t.classList.add('lined');
+    t.querySelector('th').replaceChildren(all, ' Select');
+    out.replaceChildren(t, p(members.length ? members.filter(s => chosen.has(s.id)).length + ' of ' + members.length + ' ticked' : 'Select the class to see its students.'));
+  }
+  const promote = () => {
+    const members = list().filter(s => chosen.has(s.id)), next = newCls.value.trim() || toCls.value;
+    if (!members.length) return alert('Select a class and tick the students.');
+    if (!next) return alert('Choose the class to promote to.');
+    if (!confirm('Move ' + members.length + ' student(s) from ' + from.label() + ' to ' + [next, toSec.value].filter(Boolean).join(' ') + '?')) return;
+    members.forEach(s => put('students', next.toLowerCase() === 'graduated' ? {...s, status:'Graduated', leftOn:today()} : {...s, cls:next, section:toSec.value || s.section || ''}));
+    shownFor = ''; show('Students Promotion');
+  };
+  refresh = draw; draw();
+  return [h2('Students Promotion'), el('p', {className:'noprint', textContent:'Class and section of the students you want to promote:'}), picks(field('Class', from.cls), field('Section', from.sec)),
+    blue('Current Students Data', out),
+    el('p', {className:'noprint', textContent:'Class and section to promote them to:'}), picks(field('Class', toCls), field('Section', toSec), field('New class', newCls)),
+    el('div', {className:'center noprint'}, button('Promote', promote))];
+}
+
+// ---------- Exam groups, combine, grades, subjects, datesheet ----------
+function examGroups(){
+  let editing = null;
+  const name = el('input', {placeholder:'Examgroup Name', required:true}), slug = el('input', {placeholder:'Slug for Combine DMC'});
+  const from = el('input', {type:'date'}), to = el('input', {type:'date'}), status = el('select', {}, ...options(['Not Published','Published']));
+  const add = el('button', {className:'btn', textContent:'ADD'});
+  const clear = () => { editing = null; [name, slug, from, to].forEach(x => x.value = ''); status.value = 'Not Published'; add.textContent = 'ADD'; };
+  const form = el('form', {className:'noprint labelled onecol', onsubmit:e => {
+    e.preventDefault();
+    const value = name.value.trim();
+    if (!value) return;
+    if (setup('examgroups').some(x => x.id !== editing?.id && x.name.toLowerCase() === value.toLowerCase())) return alert('This exam group already exists.');
+    if (editing && editing.name !== value && db.marks.some(m => m.exam === editing.name)) return alert('This exam has marks, so its name cannot change.');
+    put('settings', {...editing, list:'examgroups', id:editing?.id || newId('settings'), name:value, slug:slug.value.trim(), from:from.value, to:to.value, status:status.value});
+    clear();
+  }}, field('Examgroup Name', name), field('Slug for Combine DMC', slug), field('Term period From', from), field('To', to), field('Status', status), el('div', {className:'formbtns'}, add, button('Clear', clear, 'gray')));
+  const g = grid('exam-groups', [['ID', (x, i) => i + 1], ['Examgroup Name', x => x.name], ['Slug for Combine DMC', x => x.slug || ''], ['From', x => dmy(x.from)], ['To', x => dmy(x.to)], ['Status', x => x.status || 'Not Published']],
+    () => setup('examgroups').sort((a, b) => String(a.from || '').localeCompare(String(b.from || ''))),
+    {actions:x => el('div', {className:'noprint'}, button('\u270E Edit', () => { editing = x; name.value = x.name; slug.value = x.slug || ''; from.value = x.from || ''; to.value = x.to || ''; status.value = x.status || 'Not Published'; add.textContent = 'UPDATE'; form.scrollIntoView?.(); }),
+      button('\u2716 Delete', () => remove('settings', x), 'red'))});
+  refresh = g.draw;
+  return [h2('Exam Group Management'), blue('Add New Examgroup', form), blue('List of all available Examgroups', g)];
+}
+function combineGroups(){
+  const name = el('input', {placeholder:'Combination/Term Name'});
+  const chosen = new Set(), out = el('div'), made = el('div');
+  function draw(){
+    const slug = n => setup('examgroups').find(x => x.name === n)?.slug || '';
+    const exams = uniq([...names('examgroups'), ...db.marks.map(m => m.exam)]);
+    const t = table(['Select','Exam Group','Slug'], exams.map(n => [el('input', {type:'checkbox', className:'tick', checked:chosen.has(n), onchange:e => e.target.checked ? chosen.add(n) : chosen.delete(n)}), n, slug(n)]));
+    t.dataset.ticks = '1'; t.classList.add('lined');
+    out.replaceChildren(t);
+    const list = setup('combined');
+    made.replaceChildren(...(list.length ? [blue('Combined groups', table(['Name','Exams',''], list.map(x => [x.name, examMembers(x.name).join(' + '), button('Delete', () => remove('settings', x), 'red')])))] : []));
+  }
+  const combine = () => {
+    const title = name.value.trim();
+    if (!title) return alert('Type the Combination/Term Name.');
+    if (chosen.size < 2) return alert('Tick at least two exam groups.');
+    if ([...names('examgroups'), ...names('combined'), ...db.marks.map(m => m.exam)].includes(title)) return alert('This name is already used.');
+    put('settings', {id:newId('settings'), list:'combined', name:title, members:[...chosen].join(' | ') + ' |'});
+    name.value = ''; chosen.clear(); draw();
+  };
+  refresh = draw; draw();
+  return [h2('Exam Groups Combination'), picks(field('Combination/Term Name', name)), blue('Select Exam Groups to Combine', out, button('Combine', combine, 'noprint')), made];
+}
+function gradeSetting(){
+  let editing = null;
+  const exam = pick('All exams (default)', examList(), () => { clear(); draw(); });
+  const name = el('input', {placeholder:'Grade', required:true}), min = el('input', {type:'number', min:0, max:100, placeholder:'Percentage', required:true}), remark = el('input', {placeholder:'Remarks'});
+  const add = el('button', {className:'btn', textContent:'ADD'});
+  const clear = () => { editing = null; name.value = min.value = remark.value = ''; add.textContent = 'ADD'; };
+  const mine = () => setup('grades').filter(g => (g.exam || '') === exam.value).sort((a, b) => num(b.min) - num(a.min));
+  const form = el('form', {className:'noprint labelled onecol', onsubmit:e => {
+    e.preventDefault();
+    if (!name.value.trim() || min.value === '') return;
+    put('settings', {...editing, list:'grades', id:editing?.id || newId('settings'), exam:exam.value, name:name.value.trim(), min:min.value, remark:remark.value.trim()});
+    clear();
+  }}, field('Grade', name), field('Percentage (from)', min), field('Remarks', remark), el('div', {className:'formbtns'}, add, button('Clear', clear, 'gray')));
+  const out = el('div'), title = el('div', {className:'bluebar'});
+  function draw(){
+    title.textContent = 'Grades of ' + (exam.value || 'all exams');
+    const t = table(['Grade','Percentage','Remarks','Action'], mine().map(g => [g.name, g.min + '% and above', g.remark || '',
+      el('div', {className:'noprint'}, button('Edit', () => { editing = g; name.value = g.name; min.value = g.min; remark.value = g.remark || ''; add.textContent = 'UPDATE'; }), button('Delete', () => remove('settings', g), 'red'))]));
+    t.dataset.ticks = '1'; t.classList.add('lined');
+    out.replaceChildren(t, ...(mine().length ? [] : [p(exam.value ? 'No special grades for this exam. The default grades are used.' : 'No grades saved. A+ 80, A 70, B 60, C 50, D pass mark are used.')]));
+  }
+  refresh = draw; draw();
+  return [h2('Set Grades for Selected Examgroup'), picks(field('Select Examgroup for Grade Setting', exam)), blue('Add Grade', form), el('div', {className:'card bluecard'}, title, out)];
+}
+function addSubjects(){
+  let editing = null;
+  const at = classSection(() => { clear(); draw(); });
+  const name = el('input', {placeholder:'Subject / Paper Name', required:true}), slug = el('input', {placeholder:'Slug (short name)'}), total = el('input', {type:'number', min:1, placeholder:'Total Marks'});
+  const add = el('button', {className:'btn', textContent:'ADD'});
+  const clear = () => { editing = null; name.value = slug.value = total.value = ''; add.textContent = 'ADD'; };
+  const mine = () => setup('subjects').filter(x => x.cls === at.cls.value && (!x.section || !at.sec.value || x.section === at.sec.value));
+  const form = el('form', {className:'noprint labelled', onsubmit:e => {
+    e.preventDefault();
+    if (!at.cls.value) return alert('Select the class first.');
+    const value = name.value.trim();
+    if (mine().some(x => x.id !== editing?.id && x.name.toLowerCase() === value.toLowerCase())) return alert('This subject is already added.');
+    put('settings', {...editing, list:'subjects', id:editing?.id || newId('settings'), name:value, slug:slug.value.trim(), total:total.value, cls:at.cls.value, section:editing ? editing.section || '' : at.sec.value});
+    clear();
+  }}, field('Name', name), field('Slug', slug), field('Total Marks', total), add, button('Clear', clear, 'gray'));
+  const out = el('div'), title = el('div', {className:'bluebar'});
+  function draw(){
+    title.textContent = at.cls.value ? 'Subjects/Papers of ' + at.label() : 'Select Class To Add Subjects/Papers';
+    const t = table(['ID','Name','Slug','Total Marks','Action'], at.cls.value ? mine().map((x, i) => [i + 1, x.name, x.slug || '', x.total || '',
+      el('div', {className:'noprint'}, button('Edit', () => { editing = x; name.value = x.name; slug.value = x.slug || ''; total.value = x.total || ''; add.textContent = 'UPDATE'; }), button('Delete', () => remove('settings', x), 'red'))]) : []);
+    t.dataset.ticks = '1'; t.classList.add('lined');
+    out.replaceChildren(t);
+  }
+  refresh = draw; draw();
+  return [h2('Add Subjects/Papers'), picks(field('Class', at.cls), field('Section', at.sec)), el('div', {className:'card bluecard'}, title, form, out)];
+}
+// the papers of one class: added ones first, then any already used
+function papersOf(cls){
+  const rolls = new Set(db.students.filter(s => s.cls === cls).map(s => s.roll));
+  const added = setup('subjects').filter(x => x.cls === cls).map(x => x.name);
+  const all = uniq([...added, ...setup('assign').filter(a => String(a.cls).split('-')[0] === cls).map(a => a.name), ...db.marks.filter(m => rolls.has(m.roll)).map(m => m.subject)]);
+  return all.length ? all : uniq([...setup('subjects').filter(x => !x.cls).map(x => x.name), 'English','Urdu','Mathematics','Science','Islamiyat','Pak Studies','Pashto','Computer','Nazira','Oral']);
+}
+const sameClass = (d, cls) => String(d.cls || '').trim().toLowerCase().split('-')[0].trim() === String(cls).toLowerCase();
+const clock = t => { const m = /^(\d\d):(\d\d)$/.exec(t || ''); return m ? ((+m[1] % 12) || 12) + ':' + m[2] + (+m[1] < 12 ? ' AM' : ' PM') : (t || ''); };
+const paperTime = d => d.start ? clock(d.start) + ' to ' + clock(d.end) : (d.time || '-');
+const dayName = v => v ? new Date(v + 'T00:00:00').toLocaleDateString('en-GB', {weekday:'long'}) : '';
+function createDatesheet(){
+  let editing = null;
+  const cls = pick('Select Class', classNames(), () => { clear(); fill(); g.draw(); });
+  const exam = pick('Select Examgroup', examList(), () => g.draw());
+  const subject = el('select');
+  const fill = () => subject.replaceChildren(...options(cls.value ? papersOf(cls.value) : [], 'Select Subject'));
+  const start = el('input', {type:'time', value:'09:00'}), end = el('input', {type:'time', value:'12:00'}), date = el('input', {type:'date'}), room = el('input', {placeholder:'Room / Hall'});
+  const add = el('button', {className:'btn', textContent:'ADD'});
+  const clear = () => { editing = null; subject.value = ''; date.value = ''; add.textContent = 'ADD'; };
+  const form = el('form', {className:'noprint labelled onecol', onsubmit:e => {
+    e.preventDefault();
+    if (!cls.value || !exam.value || !subject.value || !date.value) return alert('Select class, examgroup, subject and date.');
+    if (end.value <= start.value) return alert('End time must be after start time.');
+    if (db.datesheet.some(d => d.id !== editing?.id && d.exam === exam.value && sameClass(d, cls.value) && d.date === date.value && d.start < end.value && start.value < d.end)) return alert('This class already has a paper at that time.');
+    put('datesheet', {...editing, id:editing?.id || newId('datesheet'), exam:exam.value, cls:cls.value, subject:subject.value, date:date.value, start:start.value, end:end.value, time:clock(start.value) + ' to ' + clock(end.value), room:room.value.trim()});
+    clear();
+  }}, field('Subject', subject), field('Start Time', start), field('End Time', end), field('Date', date), field('Room', room), el('div', {className:'formbtns'}, add, button('Clear', clear, 'gray')));
+  const mine = () => db.datesheet.filter(d => (!cls.value || sameClass(d, cls.value)) && (!exam.value || d.exam === exam.value)).sort((a, b) => a.date.localeCompare(b.date));
+  const g = grid('datesheet', [['ID', (d, i) => i + 1], ['Class', d => d.cls], ['Subject', d => d.subject], ['Time', paperTime], ['Date', d => dmy(d.date)], ['Exam', d => d.exam]], () => cls.value ? mine() : [],
+    {empty:'Select a class to see its date sheet.', actions:d => el('div', {className:'noprint'}, button('Edit', () => {
+      editing = d; if (![...exam.options].some(o => o.value === d.exam)) exam.append(el('option', {value:d.exam, textContent:d.exam}));
+      exam.value = d.exam; if (![...subject.options].some(o => o.value === d.subject)) subject.append(el('option', {value:d.subject, textContent:d.subject}));
+      subject.value = d.subject; date.value = d.date; start.value = d.start || '09:00'; end.value = d.end || '12:00'; room.value = d.room || ''; add.textContent = 'UPDATE'; form.scrollIntoView?.(); }), button('Delete', () => remove('datesheet', d), 'red'))});
+  fill();
+  refresh = g.draw;
+  return [h2('Create Datesheet'), picks(field('Class Selection', cls), field('Examgroup Selection', exam)), blue('Add New', form), blue('Date Sheet', g)];
+}
+function datesheetPrint(){
+  const exam = pick('Select Examgroup', uniq(db.datesheet.map(d => d.exam)), () => draw());
+  const out = el('div');
+  function draw(){
+    const list = db.datesheet.filter(d => d.exam === exam.value);
+    if (!list.length) return out.replaceChildren(el('p', {className:'noprint', textContent:'Select the exam group. Make papers first in Create Datesheet.'}));
+    const rows = uniq(list.map(d => d.cls)).sort(byNum).map(c => [c, list.filter(d => d.cls === c).sort((a, b) => a.date.localeCompare(b.date))]);
+    const most = Math.max(...rows.map(r => r[1].length));
+    out.replaceChildren(el('div', {className:'paper wide'}, letterhead('Date Sheet of ' + exam.value), el('div', {className:'scroll'}, el('table', {className:'dsmatrix'}, el('tbody', {}, ...rows.map(([c, ds]) =>
+      el('tr', {}, el('th', {textContent:c}), ...Array.from({length:most}, (_, i) => { const d = ds[i]; return el('td', {}, ...(d ? [el('b', {textContent:d.subject}), el('div', {textContent:dmy(d.date)}), el('div', {textContent:dayName(d.date)}), el('div', {textContent:paperTime(d)})] : [])); }))))))));
+  }
+  refresh = draw; draw();
+  return [h2('Print DateSheet'), picks(field('Examgroup Selection', exam)), printButton(), out];
+}
+// tick list of students with the chosen ones kept between redraws
+function studentTicks(onchange = () => {}){
+  const off = new Set(), out = el('div');
+  let rows = [];
+  const draw = (members, extra = []) => {
+    rows = members;
+    const all = el('input', {type:'checkbox', checked:members.length > 0 && members.every(s => !off.has(s.id)), onchange:() => { members.forEach(s => all.checked ? off.delete(s.id) : off.add(s.id)); draw(members, extra); onchange(); }});
+    const t = table(['Select','Roll/ID','Name','Father Name','Class','Section', ...extra.map(x => x[0])], members.map(s => [
+      el('input', {type:'checkbox', className:'tick', checked:!off.has(s.id), onchange:e => { e.target.checked ? off.delete(s.id) : off.add(s.id); draw(members, extra); onchange(); }}),
+      s.rollNo || s.roll, s.name, s.father || '', s.cls, s.section || '', ...extra.map(x => x[1](s))]));
+    t.dataset.ticks = '1'; t.classList.add('lined');
+    t.querySelector('th').replaceChildren(all, ' Select');
+    out.replaceChildren(t, ...(members.length ? [] : [p('No data available in table')]));
+  };
+  return {node:out, draw, chosen:() => rows.filter(s => !off.has(s.id))};
+}
+function slips(){
+  const exam = pick('Select Examgroup', uniq(db.datesheet.map(d => d.exam)), () => draw());
+  const at = classSection(() => draw());
+  const who = studentTicks(() => sheets()), out = el('div');
+  const papers = () => db.datesheet.filter(d => d.exam === exam.value && sameClass(d, at.cls.value)).sort((a, b) => a.date.localeCompare(b.date));
+  function sheets(){
+    const list = papers();
+    if (!exam.value || !at.cls.value) return out.replaceChildren();
+    if (!list.length) return out.replaceChildren(el('p', {className:'noprint', textContent:'No date sheet for this class. Make it in Create Datesheet.'}));
+    out.replaceChildren(...who.chosen().map(s => el('div', {className:'paper dmc'}, letterhead('ROLL NUMBER SLIP - ' + exam.value),
+      el('div', {className:'info'}, info([['Name', s.name], ['Father Name', s.father], ['Class', classOf(s)], ['Roll No', s.rollNo || '-'], ['Admission No', s.roll]]), photoBox(s)),
+      table(['Date','Day','Subject','Time','Room'], list.map(d => [dmy(d.date), dayName(d.date), d.subject, paperTime(d), d.room || '-'])),
+      p('Bring this slip to every paper.'), signs('Exam Controller', 'Principal'))));
+  }
+  function draw(){ who.draw(at.cls.value ? at.members() : []); sheets(); }
+  refresh = draw; draw();
+  return [h2('Print RollNo Slips'), picks(field('Examgroup Selection', exam), field('Class Selection', at.cls), field('Section', at.sec)),
+    el('div', {className:'card bluecard noprint'}, el('div', {className:'bluebar', textContent:'Students for Roll No Slips'}), who.node), printButton(), out];
+}
+
+// ---------- Marks sheets, update, delete ----------
+const SHEET_TYPES = ['Single','Combined','Simple Combined','Theory/Practical','Dynamic List'];
+function awardList(){
+  const at = classSection(() => draw());
+  const type = pick('Select Type', SHEET_TYPES, () => { columns.style.display = type.value === 'Dynamic List' ? '' : 'none'; draw(); });
+  const columns = field('Column names (comma separated)', el('input', {value:'Test 1, Test 2, Test 3', oninput:() => draw()}));
+  columns.style.display = 'none';
+  const out = el('div');
+  function draw(){
+    if (!at.cls.value || !type.value) return out.replaceChildren(el('p', {className:'noprint', textContent:'Select class and type to make the sheet.'}));
+    const members = at.members();
+    if (!members.length) return out.replaceChildren(p('No students in this class and section.'));
+    const papers = papersOf(at.cls.value);
+    const parts = {'Single':['Marks Obtained'], 'Combined':[...papers, 'Total'], 'Simple Combined':papers, 'Theory/Practical':['Theory','Practical','Total'],
+      'Dynamic List':uniq(columns.querySelector('input').value.split(','))}[type.value];
+    const withFather = type.value !== 'Simple Combined';
+    const heads = ['S.NO', 'Roll/ID', 'Adm No', 'Name', ...(withFather ? ['F_Name'] : []), ...parts, ...(type.value === 'Single' ? ['Signature'] : [])];
+    const blank = n => el('span', {className:'blankline', textContent:n + ':___________'});
+    out.replaceChildren(el('div', {className:'paper marksheet'},
+      el('h3', {textContent:'Empty Marks Sheet/Award List of ' + at.label() + ' (' + type.value + ')'}),
+      el('div', {className:'partline'}, ...(type.value === 'Single' ? [blank('Subject')] : []), blank('Exam'), blank('Total Marks')),
+      el('div', {className:'scroll'}, el('table', {}, el('thead', {}, el('tr', {}, ...heads.map(h => el('th', {textContent:h})))),
+        el('tbody', {}, ...members.map((s, n) => el('tr', {}, ...[n + 1, s.rollNo || '', s.roll, s.name, ...(withFather ? [s.father || ''] : []), ...parts.map(() => ''), ...(type.value === 'Single' ? [''] : [])].map(v => el('td', {textContent:v})))))))));
+  }
+  draw();
+  return [h2('Empty Marks Sheet'), picks(field('Class Selection', at.cls), field('Section Selection', at.sec), field('Type Selection', type), columns), printButton(), out];
+}
+function updateMarks(){
+  const at = classSection(() => { fill(); draw(); });
+  const exam = pick('Select Examgroup', uniq(db.marks.map(m => m.exam)), () => { fill(); draw(); });
+  const paper = el('select', {onchange:() => draw()});
+  const out = el('div');
+  const mine = () => { const rolls = new Map(at.members().map(s => [s.roll, s])); return db.marks.filter(m => m.exam === exam.value && rolls.has(m.roll)).map(m => ({m, s:rolls.get(m.roll)})); };
+  const fill = () => { const keep = paper.value, list = at.cls.value ? uniq(mine().map(x => x.m.subject)) : []; paper.replaceChildren(...options(list, 'Select Paper/Subject')); paper.value = list.includes(keep) ? keep : ''; };
+  let boxes = [];
+  function draw(){
+    boxes = [];
+    if (!at.cls.value || !exam.value || !paper.value) return out.replaceChildren(p('Select class, examgroup and paper.'));
+    const rows = mine().filter(x => x.m.subject === paper.value).sort((a, b) => byNum(a.s.rollNo || a.s.roll, b.s.rollNo || b.s.roll));
+    const t = table(['Roll/ID','Adm No','Name','F_Name','Class','Section','Marks Obtained'], rows.map(({m, s}) => {
+      const box = el('input', {type:'number', min:0, step:'any', inputMode:'decimal', value:m.got}), total = num(m.total);
+      const absent = el('input', {type:'checkbox', checked:!!m.absent, onchange:() => { box.disabled = absent.checked; if (absent.checked) box.value = '0'; }});
+      box.disabled = !!m.absent;
+      boxes.push({m, s, box, absent, total});
+      return [s.rollNo || '', s.roll, s.name, s.father || '', s.cls, s.section || '', el('div', {}, box, el('small', {textContent:'out of ' + total}), el('label', {className:'absent'}, absent, ' Absent'))];
+    }));
+    t.classList.add('marksgrid');
+    out.replaceChildren(t, button('Update Marks', () => {
+      const wrong = boxes.find(b => b.box.value === '' || num(b.box.value) < 0 || num(b.box.value) > b.total);
+      if (wrong) return alert(wrong.s.name + ': marks must be from 0 to ' + wrong.total + '.');
+      const changed = boxes.filter(b => String(b.box.value) !== String(b.m.got) || b.absent.checked !== !!b.m.absent);
+      changed.forEach(b => put('marks', {...b.m, got:String(b.box.value), absent:b.absent.checked}));
+      alert('Updated ' + changed.length + ' result(s).');
+    }));
+  }
+  fill(); draw();
+  return [h2('Update Marks'), picks(field('Class Selection', at.cls), field('Section Selection', at.sec), field('Examgroup Selection', exam), field('Paper/Subject Selection', paper)), blue('Marks Updation', out)];
+}
+function deleteExam(){
+  const at = classSection(() => draw());
+  const exam = pick('Select Examgroup', uniq(db.marks.map(m => m.exam)), () => draw());
+  const note = el('p', {className:'noprint'});
+  const found = () => { const rolls = new Set(db.students.filter(at.has).map(s => s.roll)); return db.marks.filter(m => m.exam === exam.value && rolls.has(m.roll)); };
+  function draw(){ note.textContent = at.cls.value && exam.value ? found().length + ' mark record(s) will be deleted.' : 'Select class and examgroup.'; }
+  const go = () => {
+    const list = found();
+    if (!at.cls.value || !exam.value || !list.length) return alert('Nothing to delete. Select class and examgroup.');
+    if (confirm('Permanently delete ' + list.length + ' mark record(s) of ' + at.label() + ', ' + exam.value + '?')) list.forEach(m => drop('marks', m.id));
+  };
+  refresh = draw; draw();
+  return [h2('Delete Exam Entry'), picks(field('Class Selection', at.cls), field('Section Selection', at.sec), field('Examgroup Selection', exam)),
+    el('div', {className:'center noprint'}, button('Delete Entry of Selected Class', go, 'red')), note];
+}
+function filledSheet(){
+  const at = classSection(() => draw());
+  const exam = pick('Select Examgroup', examNames(), () => draw());
+  const out = el('div');
+  function draw(){
+    if (!at.cls.value || !exam.value) return out.replaceChildren(el('p', {className:'noprint', textContent:'Select class and examgroup.'}));
+    const list = at.members().map(s => ({s, m:examMarks(s.roll, exam.value)})).filter(r => r.m.length);
+    const subjects = uniq(list.flatMap(r => r.m.map(m => m.subject)));
+    const cell = (r, n) => { const m = r.m.find(x => x.subject === n); return m ? (isAbsent(m) ? 'A' : m.got) : '-'; };
+    const g = grid('filled-marks-sheet', [['Roll/ID', r => r.s.rollNo || ''], ['Adm No', r => r.s.roll], ['Name', r => r.s.name], ...subjects.map(n => [n, r => cell(r, n)]),
+      ['Total', r => sum(r.m, 'got') + '/' + sum(r.m, 'total')]], () => [...list], {size:0});
+    out.replaceChildren(blue('Filled Marks Sheet of ' + at.label() + ' of ' + exam.value, g));
+  }
+  refresh = draw; draw();
+  return [h2('Filled Marks Sheet'), picks(field('Class Selection', at.cls), field('Section Selection', at.sec), field('Examgroup Selection', exam)), out];
+}
+
+// ---------- Results ----------
+// positions inside any group of students (class, section or whole school)
+function ranked(list, exam){
+  const rows = uniq(list.map(classOf)).flatMap(c => results(c, exam)).filter(r => list.some(s => s.id === r.s.id)).sort((a, b) => b.pct - a.pct);
+  rows.forEach(r => r.position = 1 + rows.filter(o => o.pct > r.pct).length);
+  return rows;
+}
+const resultCols = exam => [['Position', r => r.position], ['Roll/ID', r => r.s.rollNo || ''], ['Adm No', r => r.s.roll], ['Name', r => r.s.name], ['F_Name', r => r.s.father || ''], ['Class', r => classOf(r.s)],
+  ['Obtained', r => r.got], ['Total', r => r.total], ['Percent', r => r.pct.toFixed(1) + '%'], ['Grade', r => r.passed ? grade(r.pct, exam) : 'F'], ['Result', r => r.passed ? 'Pass' : 'Fail']];
+const resultGrid = (title, rows, exam) => blue(title, grid(title, resultCols(exam), () => [...rows], {size:0, empty:'No marks found.'}));
+function generateResult(){
+  const exam = pick('Select Examgroup', examNames(), () => draw());
+  const out = el('div');
+  function draw(){
+    const rows = exam.value ? uniq(active().map(classOf)).sort(byNum).map(c => [c, results(c, exam.value)]).filter(x => x[1].length) : [];
+    if (!rows.length) return out.replaceChildren(blue(exam.value || 'Select Examgroup to generate result', p('No data Found')));
+    out.replaceChildren(blue('Result of ' + exam.value, table(['Class','Students','Passed','Failed','Pass %','First Position'], rows.map(([c, l]) => {
+      const passed = l.filter(r => r.passed).length;
+      return [c, l.length, passed, l.length - passed, (passed / l.length * 100).toFixed(1) + '%', l.filter(r => r.passed && r.position === 1).map(r => r.s.name).join(', ') || '-'];
+    })), printButton()));
+  }
+  refresh = draw; draw();
+  return [h2('Generate Result'), picks(field('Examgroup Selection', exam)), out];
+}
+function wiseResult(bySection){
+  const title = (bySection ? 'Section' : 'Class') + ' Wise Result';
+  return () => {
+    const at = classSection(() => draw());
+    const exam = pick('Select Examgroup', examNames(), () => draw());
+    const out = el('div');
+    function draw(){
+      if (!at.cls.value || !exam.value || (bySection && !at.sec.value)) return out.replaceChildren(el('p', {className:'noprint', textContent:'Make the selections above.'}));
+      const members = active().filter(s => s.cls === at.cls.value && (!bySection || s.section === at.sec.value));
+      out.replaceChildren(resultGrid(title + ' - ' + (bySection ? at.label() : at.cls.value) + ' - ' + exam.value, ranked(members, exam.value), exam.value));
+    }
+    refresh = draw; draw();
+    return [h2(title), picks(field('Class Selection', at.cls), ...(bySection ? [field('Section Selection', at.sec)] : []), field('Examgroup Selection', exam)), out];
+  };
+}
+function topTen(){
+  const exam = pick('Select Examgroup', examNames(), () => draw());
+  const out = el('div');
+  function draw(){ out.replaceChildren(...(exam.value ? [resultGrid('Overall Top Ten - ' + exam.value, ranked(active(), exam.value).filter(r => r.passed && r.position <= 10), exam.value)] : [])); }
+  refresh = draw; draw();
+  return [h2('Overall Topten List'), picks(field('Examgroup Selection', exam)), out];
+}
+function positionList(){
+  const limit = pick('Select Position Limit', ['1','2','3','5','10'], () => draw());
+  const exam = pick('Select Examgroup', examNames(), () => draw());
+  const out = el('div');
+  function draw(){
+    if (!limit.value || !exam.value) return out.replaceChildren(el('p', {className:'noprint', textContent:'Select the position limit and examgroup.'}));
+    const rows = uniq(active().map(classOf)).sort(byNum).flatMap(c => results(c, exam.value).filter(r => r.passed && r.position <= num(limit.value)));
+    out.replaceChildren(resultGrid('Position List Classwise - ' + exam.value, rows, exam.value));
+  }
+  refresh = draw; draw();
+  return [h2('Position List Classwise'), picks(field('Select Position Limit', limit), field('Examgroup Selection', exam)), out];
+}
+
+// ---------- DMC ----------
+const DMC_KINDS = [['color','Issue Color DMC'], ['simple','Issue DMC Simple'], ['detail','Issue Detail DMC'], ['pro','Issue DMC Pro'], ['five','DMC-5']];
+function issueDmc(combined){
+  const title = combined ? 'Issue Combine DMC' : 'Issue DMC';
+  return () => {
+    let kind = '';
+    const at = classSection(() => draw());
+    const exam = pick('Select Examgroup', combined ? names('combined') : uniq(db.marks.map(m => m.exam)), () => draw());
+    const who = studentTicks(() => sheets()), out = el('div');
+    const design = designer(() => 'dmc', () => sheets());
+    const list = () => at.cls.value && exam.value ? uniq(at.members().map(classOf)).flatMap(c => results(c, exam.value)).filter(r => at.has(r.s)) : [];
+    function sheets(){
+      design.bar.style.display = kind === 'color' || kind === 'pro' ? '' : 'none';
+      if (!kind) return out.replaceChildren();
+      const all = list(), chosen = new Set(who.chosen().map(s => s.id));
+      out.replaceChildren(...all.filter(r => chosen.has(r.s.id)).map(r => dmcSheet(kind, r, exam.value, design)));
+    }
+    function draw(){
+      const all = list(), by = new Map(all.map(r => [r.s.id, r]));
+      who.draw(all.map(r => r.s).sort((a, b) => byNum(a.rollNo || a.roll, b.rollNo || b.roll)), [['Total Marks', s => by.get(s.id).total], ['Obtn Marks', s => by.get(s.id).got]]);
+      sheets();
+    }
+    const issue = k => () => {
+      if (!who.chosen().length) return alert('Select class and examgroup, then tick students who have marks.');
+      kind = k; sheets(); out.scrollIntoView?.();
+    };
+    refresh = draw; draw();
+    return [h2(title), picks(field('Class Selection', at.cls), field('Section Selection', at.sec), field('Examgroup Selection', exam)),
+      el('div', {className:'card bluecard noprint'}, el('div', {className:'bluebar', textContent:'Students for DMC'}), who.node),
+      el('div', {className:'center noprint'}, ...(combined ? [button('Issue Combine DMC', issue('color'))] : DMC_KINDS.map(([k, t]) => button(t, issue(k))))),
+      design.bar, el('div', {className:'center noprint'}, printButton()), out];
+  };
+}
+function dmcSheet(kind, r, exam, design){
+  const pass = num(school().passMark), year = school().year || new Date().getFullYear(), cls = classOf(r.s);
+  const detail = kind === 'detail' || kind === 'color' || kind === 'pro';
+  const heads = kind === 'five' ? ['Subject','Total','Obtained','Grade'] : kind === 'simple' ? ['S.No','Subject','Total Marks','Obtained','Grade'] : ['S.No','Subject','Total Marks','Passing Marks','Obtained','Obtained in Words','Grade','Remarks'];
+  const t = table(heads, r.m.map((m, i) => {
+    const pct = num(m.got) / num(m.total) * 100, ok = pct >= pass && !isAbsent(m), got = isAbsent(m) ? 'Absent' : m.got, g = ok ? grade(pct, exam) : 'F';
+    return kind === 'five' ? [m.subject, m.total, got, g] : kind === 'simple' ? [i + 1, m.subject, m.total, got, g]
+      : [i + 1, m.subject, m.total, Math.ceil(num(m.total) * pass / 100), got, isAbsent(m) ? '-' : inWords(num(m.got)), g, ok ? 'Pass' : 'Fail'];
+  }));
+  const totals = kind === 'five' ? [['Total', 1], [r.total, 1], [r.got, 1], [r.passed ? grade(r.pct, exam) : 'F', 1]]
+    : kind === 'simple' ? [['Grand Total', 2], [r.total, 1], [r.got, 1], [r.passed ? grade(r.pct, exam) : 'F', 1]]
+    : [['Grand Total', 2], [r.total, 1], ['', 1], [r.got, 1], [inWords(r.got), 1], [r.passed ? grade(r.pct, exam) : 'F', 1], [r.passed ? 'Pass' : 'Fail', 1]];
+  t.querySelector('tbody').append(el('tr', {className:'totalrow'}, ...totals.map(([v, span]) => el('td', {textContent:v, colSpan:span}))));
+  const position = r.passed && school().dmcPosition !== 'No' ? r.position : '-';
+  const line2 = p('Percentage: ' + r.pct.toFixed(2) + '%  |  Position: ' + position + '  |  Result: ' + (r.passed ? 'PASSED' : 'FAILED'));
+  if (kind === 'five') return el('div', {className:'paper dmc five'}, letterhead('DMC - ' + exam),
+    p('Name: ' + r.s.name + '  |  s/o ' + (r.s.father || '-') + '  |  Class: ' + cls + '  |  Adm No: ' + r.s.roll), t, line2, signs('Class Teacher', 'Principal'));
+  if (kind === 'simple') return el('div', {className:'paper dmc simple onepage'}, letterhead('Detailed Marks Certificate - ' + exam),
+    el('div', {className:'info'}, info([['Student Name', r.s.name], ['Father Name', r.s.father], ['Class', cls], ['Roll No', r.s.rollNo], ['Admission No', r.s.roll]])), t, line2, signs('Class Teacher', 'Controller of Examinations', 'Principal'));
+  const sheet = el('div', {className:'paper dmc pro onepage' + (kind === 'detail' ? ' simple' : '')},
+    ...(kind === 'detail' ? [] : [el('img', {className:'watermark', src:LOGO, alt:''})]),
+    letterhead('Detailed Marks Certificate'),
+    el('div', {className:'meta'}, el('span', {textContent:'DMC No: ' + r.s.roll + '/' + year}), el('span', {textContent:exam}), el('span', {textContent:'Issued: ' + today()})),
+    el('div', {className:'info'}, info([['Student Name', r.s.name], ['Father Name', r.s.father], ['Class', cls], ['Roll No', r.s.rollNo], ['Admission No', r.s.roll], ['Date of Birth', dmy(r.s.dob)]]), ...(school().dmcPhoto === 'No' ? [] : [photoBox(r.s)])),
+    t,
+    ...(detail && kind !== 'color' ? [el('div', {className:'summary'}, ...[['Marks Obtained', r.got + ' / ' + r.total], ['Percentage', r.pct.toFixed(2) + '%'], ['Grade', r.passed ? grade(r.pct, exam) : 'F'], ['Position', position]].map(([a, b]) => el('div', {}, a, el('b', {textContent:b}))))] : [line2]),
+    ...(kind === 'detail' || kind === 'pro' ? [attendanceLine(r.s)] : []),
+    el('div', {className:'gradekey', textContent:'Grading: ' + gradeKey(exam)}),
+    p(school().dmcNote || ''), signs('Class Teacher', 'Controller of Examinations', 'Principal'),
+    el('div', {className:'footnote', textContent:'Errors and omissions excepted. Any cutting or overwriting makes this certificate invalid.'}));
+  return kind === 'detail' ? sheet : design.apply(sheet);
+}
+const gradeKey = exam => {
+  const own = setup('grades').filter(g => (g.exam || '') === exam), list = (own.length ? own : setup('grades').filter(g => !g.exam)).sort((a, b) => num(b.min) - num(a.min));
+  return list.length ? list.map(g => g.name + ' ' + g.min + '% and above').join(' | ') : 'A+ 80% and above | A 70-79% | B 60-69% | C 50-59% | D ' + num(school().passMark) + '-49% | F below ' + num(school().passMark) + '%';
+};
+const attendanceLine = s => {
+  const a = canRead('attendance') ? db.attendance.filter(x => x.roll === s.roll && x.status) : [];
+  return p(a.length ? 'Attendance: present ' + a.filter(x => ['Present','Late'].includes(x.status)).length + ' of ' + a.length + ' marked days' : 'Attendance: ________');
+};
+
 const R = key => () => register(key);
 const PAGES = [
   ['Dashboard','settings',dashboard],['My Profile','settings',myProfile],
@@ -3194,14 +3768,14 @@ const PAGES = [
   ['DMC Setting','settings',optionPage('DMC Setting', [['dmcPhoto','Show photo',['Yes','No']],['dmcPosition','Show position',['Yes','No']],['dmcNote','Footer note']]),'settings'],
   ['ID Card Setting','settings',optionPage('ID Card Setting', [['idValid','Valid until'],['idNote','Footer text']]),'settings'],
   '2. Students',
-  ['Add New Student','students',addStudent,'students'],['Import from Excel','students',importPage,'students'],['Add Student Photos','students',photoImport,'students'],['Students Management','students',pre => register('students', pre)],['Student Reports','students',studentReports],['Students Detail List','students',studentLists],['No. of Students per Class','students',perClass],
-  ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Delete Student','settings',deleteStudent,'students'],['Delete All Students','settings',deleteAllStudents,'settings'],['Student Reports','students',studentReports],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
+  ['Add New Student','students',studentForm,'students'],['Import from Excel','students',importPage,'students'],['Add Student Photos','students',photoImport,'students'],['Students Management','students',studentManage],['Student Reports','students',studentReports],['Students Detail List','students',studentDetails],['Students Strength','students',studentStrength],['No. of Students per Class','students',perClass],
+  ['Struck Off Students','students',struckOff],['Students Promotion','students',promotionPage,'students'],['Delete Student','settings',deleteStudent,'students'],['Delete All Students','settings',deleteAllStudents,'settings'],['Admissions','enquiries',R('enquiries')],['Merit List','enquiries',merit],
   '3. Examination',
-  ['Add Exam Group','settings',R('examgroups'),'settings'],['Combine Exam Groups','settings',addOnly('combined'),'settings'],['View Combine Groups','settings',R('combined')],['Grade Setting','settings',R('grades'),'settings'],
-  ['Add Paper / Subject','settings',R('subjects'),'settings'],['Create Datesheet','datesheet',R('datesheet')],['Issue Roll No Slips','datesheet',slips],['Print Date Sheet','datesheet',datesheetPrint],
-  ['Bubble Answer Sheets','marks',bubblePage],['Empty Marks Sheet','marks',awardList],['Enter Marks Classwise','marks',marksEntry,'marks'],['Update Marks Classwise','marks',marksEntry,'marks'],['Single Marks Entry','marks',singleMarks,'marks'],['Delete Exam Entry','marks',deleteExam,'marks'],
-  ['Filled Marks Sheet','marks',filledSheet],['Generate Result','marks',resultSheet],['Class Wise Report','marks',() => classResult('Class Wise Report', l => l)],['Section Wise Report','marks',() => classResult('Section Wise Report', l => l)],
-  ['Exam Summary','marks',analysis],['Overall Top Ten','marks',topTen],['Position List Classwise','marks',() => classResult('Position List Classwise', l => l.filter(r => r.passed))],['Issue DMC','marks',() => dmc()],['Issue Combine DMC','marks',combineDmc],['Report Card','marks',reportCard],
+  ['Add Exam Group','settings',examGroups,'settings'],['Combine Exam Groups','settings',combineGroups,'settings'],['View Combine Groups','settings',combineGroups,'settings'],['Grade Setting','settings',gradeSetting,'settings'],
+  ['Add Paper / Subject','settings',addSubjects,'settings'],['Create Datesheet','datesheet',createDatesheet,'datesheet'],['Issue Roll No Slips','datesheet',slips],['Print Date Sheet','datesheet',datesheetPrint],
+  ['Bubble Answer Sheets','marks',bubblePage],['Empty Marks Sheet','marks',awardList],['Enter Marks Classwise','marks',marksEntry,'marks'],['Update Marks Classwise','marks',updateMarks,'marks'],['Single Marks Entry','marks',singleMarks,'marks'],['Delete Exam Entry','marks',deleteExam,'marks'],
+  ['Filled Marks Sheet','marks',filledSheet],['Generate Result','marks',generateResult],['Class Wise Report','marks',wiseResult(false)],['Section Wise Report','marks',wiseResult(true)],
+  ['Exam Summary','marks',analysis],['Overall Top Ten','marks',topTen],['Position List Classwise','marks',positionList],['Issue DMC','marks',issueDmc(false)],['Issue Combine DMC','marks',issueDmc(true)],['Report Card','marks',reportCard],
   '4. Fee Corner',
   ['Import Fees from Excel','fees',importFees,'fees'],['Print Receipts (4 per page)','fees',printReceipts],['Fee Structure','fees',R('feecats')],['Print Fee Vouchers','fees',vouchers],['Fee Amount Setting','fees',vouchers],['Fee Amount List','fees',feeAmounts],['Fee Increase Classwise','students',feeIncrease,'students'],
   ['Generate Overall Fee','charges',() => generatePage(false),'charges'],['Generate Single Fee','charges',() => generatePage(true),'charges'],['Fee Receipts','fees',R('fees')],['Fee Submission','fees',addOnly('fees'),'fees'],
